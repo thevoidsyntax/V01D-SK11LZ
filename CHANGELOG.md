@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`AskUserQuestion` asks in the chat first and escalates to Telegram.** The telegram-first mode put the question on the phone and left the chat empty, so the owner had to answer in two places or guess which one counted. With `SVEN_ASK_MODE=chat` the question shows in the chat as the normal dialog and the hook does not deny the tool call; a watchdog (`sven-ask-watchdog.js`) waits `SVEN_ASK_WAIT` seconds (120) and only then sends the question to Telegram as buttons. The Telegram answer cannot close the dialog the CLI owns, so a `PostToolUse` hook (`sven-question-done.js`) reads the record and hands the answer to the model as context when the dialog resolves. `SVEN_ASK_MODE=telegram` keeps the old behaviour. 8 new tests.
 - **`AskUserQuestion` can be answered from Telegram.** The gatekeeper only pinged the bot, so the owner read the question there but had to walk to the terminal to answer it. A single question with one choice and 2-4 options now goes out through `sven-ask.js` as buttons, and the hook waits for the tap (120 s, `SVEN_ASK_WAIT` seconds, `0` turns it off). A tap or a text reply denies the tool call with the answer as the reason, because a hook cannot fill in the tool's own answer; the model reads the reason and continues from it. No answer, a stopped daemon, several questions, or multi-select fall back to the terminal question as before. 4 gatekeeper tests added against a stand-in `sven-ask.js`.
+
+### Changed
+- **The denial reason for a Telegram answer now records the question.** The chat showed a bare "the user answered on Telegram" with no question and no options in it, so the transcript did not say what had been asked. The reason now names the question, the header, every option and the answer. 1 gatekeeper test updated.
 
 ## [4.5.1] - 2026-11-26
 

@@ -13,7 +13,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sven-gate-'));
 const TOKEN = path.join(tmp, '.sven-approved.json');
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const ENV = { ...process.env, SVEN_HOOKS_DIR: tmp, SVEN_LOG_DIR: tmp, SVEN_TELEGRAM: 'off' };
+// The mode is pinned: the ambient environment may set SVEN_ASK_MODE for the machine, and
+// these tests are about the telegram mode.
+const ENV = { ...process.env, SVEN_HOOKS_DIR: tmp, SVEN_LOG_DIR: tmp, SVEN_TELEGRAM: 'off', SVEN_ASK_MODE: 'telegram' };
 delete ENV.SVEN_ADVISOR;
 delete ENV.SVEN_GATEKEEPER;
 
@@ -172,7 +174,9 @@ test('a Telegram button tap answers AskUserQuestion: the call is denied with the
   fakeAsk({ id: 'x', kind: 'button', key: 'B', answer: 'Not now, later' });
   const r = ask(choice);
   assert.strictEqual(decision(r), 'deny');
-  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /answered this question on Telegram \(Push\): "Not now; later"/);
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /Answered on Telegram: Not now; later/);
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /Asked: Push now\?/);
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /Options: A\. Push \(Recommended\) \| B\. Not now; later/);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(ARGS_LOG, 'utf8')).slice(-2), ['--options', 'A=Push (Recommended);B=Not now, later']);
 });
 
