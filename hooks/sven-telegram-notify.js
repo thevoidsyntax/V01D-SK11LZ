@@ -1,5 +1,5 @@
 // Sends a Sven decision to Telegram through the Bot API. Never blocks, never throws: it always
-// exits 0 within ~5s, and a failed send is appended to ~/.claude/logs/sven-decisions.log.
+// exits 0 within ~10s, and a failed send is appended to ~/.claude/logs/sven-decisions.log.
 //
 //   node sven-telegram-notify.js --verdict NEED_USER_DECISION --title "..." --domain "..." \
 //        --risk "..." --next "..."
@@ -22,7 +22,7 @@ const STATE_DIR = process.env.SVEN_TELEGRAM_DIR || path.join(os.homedir(), '.cla
 const CORE_DIR = process.env.H3X4_CORE_DIR || path.join(os.homedir(), '.h3x4-core');
 const LOG_DIR = process.env.SVEN_LOG_DIR || path.join(os.homedir(), '.claude', 'logs');
 const API = process.env.SVEN_TELEGRAM_API || 'https://api.telegram.org';
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 10000;
 const DEDUPE_MS = 5 * 60 * 1000;
 const SENT_VERDICTS = new Set(['REJECTED', 'REVISED', 'NEED_USER_DECISION']);
 const VERDICTS = new Set(['APPROVED', ...SENT_VERDICTS]);
