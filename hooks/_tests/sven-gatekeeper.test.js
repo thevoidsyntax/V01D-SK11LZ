@@ -147,3 +147,15 @@ test('bad input and other tools fail open', () => {
   assert(r.status === 0 && r.stdout === '');
   assert(silent(run({ session_id: 's1', tool_name: 'Read', tool_input: { file_path: '/x/.env' } })));
 });
+
+test('the decision log drops lines older than the retention window', () => {
+  const logFile = path.join(tmp, 'sven-gatekeeper.log');
+  fs.writeFileSync(
+    logFile,
+    ['2020-01-01T00:00:00.000Z ancient entry', `${new Date().toISOString()} recent entry`].join('\n') + '\n'
+  );
+  run(bash('npm publish'), { SVEN_LOG_MAX_AGE_DAYS: '7' });
+  const content = fs.readFileSync(logFile, 'utf8');
+  assert(!content.includes('ancient entry'));
+  assert(content.includes('recent entry'));
+});

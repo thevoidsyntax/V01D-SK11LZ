@@ -34,10 +34,27 @@ const TOKEN_TTL_MS = 5 * 60 * 1000;
 
 const sha256 = (value) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 
+// The gatekeeper appends on every asked or denied action, so the log grows without bound.
+// Lines older than SVEN_LOG_MAX_AGE_DAYS (default 14) are dropped after each append.
+// A line without a parsable timestamp is kept: an unreadable line must not decide the file's fate.
+const LOG_MAX_AGE_DAYS = Number(process.env.SVEN_LOG_MAX_AGE_DAYS || 14);
+
+function trimLog(file, cutoff) {
+  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+  const kept = lines.filter((l) => {
+    const ts = Date.parse(l.slice(0, 24));
+    return Number.isNaN(ts) || ts >= cutoff;
+  });
+  if (kept.length === lines.length) return;
+  fs.writeFileSync(file, kept.length ? `${kept.join('\n')}\n` : '');
+}
+
 function log(line) {
   try {
     fs.mkdirSync(LOG_DIR, { recursive: true });
-    fs.appendFileSync(path.join(LOG_DIR, 'sven-gatekeeper.log'), `${new Date().toISOString()} ${line}\n`);
+    const file = path.join(LOG_DIR, 'sven-gatekeeper.log');
+    fs.appendFileSync(file, `${new Date().toISOString()} ${line}\n`);
+    trimLog(file, Date.now() - LOG_MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
   } catch {}
 }
 
