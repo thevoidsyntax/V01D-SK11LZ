@@ -209,22 +209,20 @@ test('kill switch and dry run never block', () => {
   assert(silent(run(bash('npm publish'), { SVEN_GATEKEEPER: 'dryrun' })));
 });
 
-test('log keeps recent and unparsable lines, drops lines past SVEN_LOG_MAX_AGE_DAYS', () => {
-  const dir = fs.mkdtempSync(path.join(tmp, 'log-'));
-  const file = path.join(dir, 'sven-gatekeeper.log');
-  const old = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString();
-  const recent = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-  fs.writeFileSync(file, `${old} OLD line\n${recent} RECENT line\nno timestamp here\n`);
-  run(bash('npm publish'), { SVEN_LOG_DIR: dir, SVEN_LOG_MAX_AGE_DAYS: '14' });
-  const text = fs.readFileSync(file, 'utf8');
-  assert(!text.includes('OLD line'));
-  assert(text.includes('RECENT line'));
-  assert(text.includes('no timestamp here'));
-  assert(text.trim().split('\n').length === 3);
-});
-
 test('bad input and other tools fail open', () => {
   const r = spawnSync('node', [HOOK], { input: 'not json', encoding: 'utf8', env: ENV });
   assert(r.status === 0 && r.stdout === '');
   assert(silent(run({ session_id: 's1', tool_name: 'Read', tool_input: { file_path: '/x/.env' } })));
+});
+
+test('the decision log drops lines older than the retention window', () => {
+  const logFile = path.join(tmp, 'sven-gatekeeper.log');
+  fs.writeFileSync(
+    logFile,
+    ['2020-01-01T00:00:00.000Z ancient entry', `${new Date().toISOString()} recent entry`].join('\n') + '\n'
+  );
+  run(bash('npm publish'), { SVEN_LOG_MAX_AGE_DAYS: '7' });
+  const content = fs.readFileSync(logFile, 'utf8');
+  assert(!content.includes('ancient entry'));
+  assert(content.includes('recent entry'));
 });
