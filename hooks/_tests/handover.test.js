@@ -11,7 +11,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'handover-'));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function run(payload, env = {}) {
-  const r = spawnSync('node', [HOOK], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, ...env } });
+  const r = spawnSync('node', [HOOK], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, HANDOVER_CONTEXT_WARN: '150000', HANDOVER_FORCE: '', ...env } });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
