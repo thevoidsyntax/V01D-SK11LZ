@@ -171,3 +171,31 @@ test('Stop without a session id never blocks', () => {
   const { go } = forced('nosession', 160000, {}, { session_id: undefined });
   assert.strictEqual(go().out.trim(), '');
 });
+
+// firstSteps: the heading may be followed by a blank line, and the block ends before the next heading.
+function stateWithResume(name, resume) {
+  const p = project(name, { transcript: [assistant(1000)] });
+  fs.writeFileSync(path.join(p.dir, 'specs', 'RESUME.md'), resume);
+  run({ hook_event_name: 'Stop', cwd: p.dir, transcript_path: p.transcriptPath });
+  return fs.readFileSync(p.state, 'utf8');
+}
+
+test('first steps survive a blank line between the heading and the list', () => {
+  const s = stateWithResume('steps-blank', '# RESUME\n\n## Langkah pertama di sesi baru\n\n1. run the tests\n2. ask the owner\n\n## Temuan terbuka\n\n- something else\n');
+  assert.match(s, /1\. run the tests/);
+  assert.match(s, /2\. ask the owner/);
+  assert.doesNotMatch(s, /something else/);
+});
+
+test('first steps still work when the list follows the heading directly', () => {
+  const s = stateWithResume('steps-tight', '### Langkah pertama di sesi baru\n1. run the tests\n2. ask the owner\n\n### Temuan terbuka\n- something else\n');
+  assert.match(s, /1\. run the tests/);
+  assert.match(s, /2\. ask the owner/);
+  assert.doesNotMatch(s, /something else/);
+});
+
+test('first steps stop at the next heading even with no blank line before it', () => {
+  const s = stateWithResume('steps-heading', '## Langkah pertama di sesi baru\n\n1. run the tests\n## Temuan terbuka\n- something else\n');
+  assert.match(s, /1\. run the tests/);
+  assert.doesNotMatch(s, /something else/);
+});

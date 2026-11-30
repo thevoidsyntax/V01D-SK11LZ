@@ -103,9 +103,20 @@ function firstSteps(resume) {
   if (!resume) return '';
   const i = resume.lastIndexOf('Langkah pertama di sesi baru');
   if (i < 0) return '';
-  const block = resume.slice(i, i + 2500);
-  const stop = block.search(/\n\n/);
-  return (stop > 0 ? block.slice(0, stop) : block).trim();
+  const lines = resume.slice(i, i + 2500).split(/\r?\n/);
+  const out = [lines[0]];
+  // The list may start after blank lines; it ends at the next blank line or heading.
+  let started = false;
+  for (const line of lines.slice(1)) {
+    if (/^#{1,6}\s/.test(line)) break;
+    if (!line.trim()) {
+      if (started) break;
+      continue;
+    }
+    started = true;
+    out.push(line);
+  }
+  return out.join('\n').trim();
 }
 
 function readIf(file) {
