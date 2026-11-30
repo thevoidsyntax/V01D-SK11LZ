@@ -1,6 +1,6 @@
-# Master Rules v9.8 - Streamlined
+# Master Rules v9.9 - Streamlined
 
-> Snapshot of the user-level `~/.claude/CLAUDE.md`, version 9.8, taken 2026-11-30.
+> Snapshot of the user-level `~/.claude/CLAUDE.md`, version 9.9, taken 2026-11-30.
 > The live file stays outside this repo, so this copy is the audit trail: if the live file is lost or restored from a backup, this is what it said.
 > The `# graphify` block at the end of the live file is written by `graphify install` on the machine and is not part of the maintained rules.
 
@@ -10,14 +10,14 @@
 
 ## 🚀 Skills System
 
-20 skill di repo + `/graphify` (tool pihak ketiga, di luar repo). Pengetahuan stack/security/testing dari model + `CLAUDE.md` proyek.
+21 skill di repo + `/graphify` (tool pihak ketiga, di luar repo). Pengetahuan stack/security/testing dari model + `CLAUDE.md` proyek.
 - `/autor` → health scan · `/autor new` wizard proyek baru · `/autor release` potong versi
 - `/agents` → pipeline 6 persona, handoff log `specs/HANDOFF.md`
 - Persona: `/satria` PM · `/athena` SE · `/hexa` Coder · `/dina` QA & Security · `/frans` DevOps · `/vika` Writer · `/sven` escalation advisor (di luar rute; dipanggil saat persona buntu menulis `Open: needs Sven`; read-only, hanya menulis `specs/SVEN.md`)
 - `/audit` → audit repo (gate Dina)
 - `/handover` → serah-terima sesi: snapshot otomatis `specs/.state.md` (hook, tiap turn) + section baru di `specs/RESUME.md`
 - `/pre-commit-check` → checklist sebelum commit ke repo skill
-- `/ponytail` sebelum menulis kode · `/tdd` test yang gagal ditulis dulu · `/debug` akar masalah dulu (repro → hipotesis berbukti → verifikasi; berhenti setelah 3 perbaikan gagal)
+- `/ponytail` sebelum menulis kode · `/tdd` test yang gagal ditulis dulu · `/debug` akar masalah dulu (repro → hipotesis berbukti → verifikasi; berhenti setelah 3 perbaikan gagal) · `/verify` bukti sebelum klaim selesai/lulus
 - `/anti-slop` semua teks · `/impeccable` semua UI · `/uicheck` UI di browser sungguhan (overflow 360px, konsol, label, fokus)
 - `/fool` uji rencana sebelum dibangun · `/rea` target tanpa source → spek clean-room `specs/LEGACY.md`
 
@@ -33,7 +33,7 @@ Hook user-level (otomatis, tak perlu dipanggil): `sven-gatekeeper.js` (§11) · 
 - TDD: Red → Green → Refactor
 - Ripple Effect: cek dampak ke file lain
 - Surgical changes: hanya ubah yang diminta; jangan "perbaiki" kode/komentar di sebelahnya, jangan refactor yang tidak rusak, ikut style yang ada; hapus hanya orphan yang kamu buat
-- Goal-driven: sukses = terverifikasi. Tulis langkah → cek (test/command), lalu jalankan sampai hijau
+- Goal-driven: sukses = terverifikasi. Tulis langkah → cek (test/command), lalu jalankan sampai hijau; sebelum bilang selesai/lulus, jalankan `/verify`
 
 ### 1b. Workflow
 - ≤3 langkah tanpa keputusan arsitektur → kerjakan langsung. ≥3 langkah atau keputusan arsitektur → tulis rencana singkat dulu; kalau melenceng, berhenti dan susun ulang, jangan terus mendorong
@@ -141,4 +141,4 @@ DEPENDENCY - EVALUASI DULU:
 
 ---
 
-**Versi:** 9.8
+**Versi:** 9.9
