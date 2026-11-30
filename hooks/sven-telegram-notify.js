@@ -1,15 +1,16 @@
 // Sends a Sven decision to Telegram through the Bot API. Never blocks, never throws: it always
-// exits 0 within ~5s, and a failed send is appended to ~/.claude/logs/sven-decisions.log.
+// exits 0 within ~10s, and a failed send is appended to ~/.claude/logs/sven-decisions.log.
 //
 //   node sven-telegram-notify.js --verdict NEED_USER_DECISION --title "..." --domain "..." \
 //        --risk "..." --next "..."
 //
 // Verdict-only: APPROVED is logged but not sent. The same message is sent at most once per
-// DEDUPE_MS. Credentials are read at run time from the official Telegram plugin's state dir
-// (.env for TELEGRAM_BOT_TOKEN, access.json for the first allowFrom id); nothing is stored here.
+// DEDUPE_MS. Credentials are read at run time from the h3x4 daemon's .env (~/.h3x4-core):
+// TELEGRAM_BOT_TOKEN and the chat id ADMIN_TELEGRAM_ID. Without that id, the chat id falls back to the
+// first allowFrom of the Telegram plugin's access.json. Nothing is stored here.
 //
-// Switches: SVEN_TELEGRAM=off disables. Test overrides: SVEN_TELEGRAM_DIR, SVEN_TELEGRAM_API,
-// SVEN_LOG_DIR.
+// Switches: SVEN_TELEGRAM=off disables. Test overrides: H3X4_CORE_DIR, SVEN_TELEGRAM_DIR,
+// SVEN_TELEGRAM_API, SVEN_LOG_DIR.
 'use strict';
 
 const fs = require('fs');
@@ -18,9 +19,10 @@ const path = require('path');
 const crypto = require('crypto');
 
 const STATE_DIR = process.env.SVEN_TELEGRAM_DIR || path.join(os.homedir(), '.claude', 'channels', 'telegram');
+const CORE_DIR = process.env.H3X4_CORE_DIR || path.join(os.homedir(), '.h3x4-core');
 const LOG_DIR = process.env.SVEN_LOG_DIR || path.join(os.homedir(), '.claude', 'logs');
 const API = process.env.SVEN_TELEGRAM_API || 'https://api.telegram.org';
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 10000;
 const DEDUPE_MS = 5 * 60 * 1000;
 const SENT_VERDICTS = new Set(['REJECTED', 'REVISED', 'NEED_USER_DECISION']);
 const VERDICTS = new Set(['APPROVED', ...SENT_VERDICTS]);
@@ -41,13 +43,22 @@ function parseArgs(argv) {
   return out;
 }
 
+// The bot is the h3x4 daemon's: it is the only poller, so taps on its buttons are received. The Telegram
+// plugin runs a separate bot; its token in STATE_DIR/.env is not used.
 function readToken() {
-  const env = fs.readFileSync(path.join(STATE_DIR, '.env'), 'utf8');
+  const env = fs.readFileSync(path.join(CORE_DIR, '.env'), 'utf8');
   const m = /^\s*TELEGRAM_BOT_TOKEN\s*=\s*(.+?)\s*$/m.exec(env);
   return m ? m[1].replace(/^["']|["']$/g, '') : '';
 }
 
+// The daemon's own admin id comes first: it lives in the same .env as the token and does not depend on
+// the Telegram plugin, which is disabled. The plugin's access.json is the fallback.
 function readChatId() {
+  try {
+    const env = fs.readFileSync(path.join(CORE_DIR, '.env'), 'utf8');
+    const m = /^\s*ADMIN_TELEGRAM_ID\s*=\s*["']?(\d+)["']?\s*$/m.exec(env);
+    if (m) return m[1];
+  } catch {}
   const access = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'access.json'), 'utf8'));
   return Array.isArray(access.allowFrom) && access.allowFrom.length ? String(access.allowFrom[0]) : '';
 }
@@ -92,7 +103,7 @@ async function main() {
   try {
     const token = readToken();
     const chatId = readChatId();
-    if (!token || !chatId) throw new Error('missing bot token or chat id in the Telegram plugin state dir');
+    if (!token || !chatId) throw new Error('missing bot token or chat id (daemon .env, then plugin access.json)');
     const res = await fetch(`${API}/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

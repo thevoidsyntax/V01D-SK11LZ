@@ -12,8 +12,8 @@
 //   {"kind":"unavailable","reason"}         the daemon is not running, the send failed, or it is off
 //   {"kind":"invalid","reason"}             no title
 //
-// On timeout, unavailable or invalid the caller asks in the terminal instead. Credentials come from
-// the Telegram plugin's state dir, like sven-telegram-notify.js; the token must be the daemon's.
+// On timeout, unavailable or invalid the caller asks in the terminal instead. The bot token comes from
+// the daemon's own .env (it polls that bot), the chat id from ADMIN_TELEGRAM_ID there (the plugin's access.json is the fallback).
 //
 // Switches: SVEN_TELEGRAM=off disables. Test overrides: SVEN_PENDING_DIR, H3X4_CORE_DIR,
 // SVEN_TELEGRAM_DIR, SVEN_TELEGRAM_API, SVEN_LOG_DIR, SVEN_ASK_POLL_MS.
@@ -29,7 +29,7 @@ const PENDING_DIR = process.env.SVEN_PENDING_DIR || path.join(os.homedir(), '.cl
 const CORE_DIR = process.env.H3X4_CORE_DIR || path.join(os.homedir(), '.h3x4-core');
 const API = process.env.SVEN_TELEGRAM_API || 'https://api.telegram.org';
 const POLL_MS = Number(process.env.SVEN_ASK_POLL_MS) || 2000;
-const SEND_TIMEOUT_MS = 5000;
+const SEND_TIMEOUT_MS = 10000;
 const DEFAULT_TIMEOUT_S = 600;
 const MAX_TIMEOUT_S = 3600;
 const MAX_OPTIONS = 6;
@@ -82,10 +82,21 @@ function scrub(err) {
   return String(err && err.message ? err.message : err).replace(/bot[0-9]+:[A-Za-z0-9_-]+/g, 'bot<redacted>');
 }
 
-function writePending(file, data) {
+// On Windows a rename over a file another process has open fails with EPERM/EBUSY/EACCES until
+// the reader (the daemon) lets go; that is a lock, not a failure, so wait for it for up to 1 s.
+const LOCK_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const RENAME_TRIES = 40;
+const RENAME_WAIT_MS = 25;
+
+async function writePending(file, data) {
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data));
-  fs.renameSync(tmp, file);
+  for (let attempt = 1; ; attempt++) {
+    try { return fs.renameSync(tmp, file); } catch (err) {
+      if (!LOCK_CODES.has(err.code) || attempt === RENAME_TRIES) throw err;
+      await new Promise((r) => setTimeout(r, RENAME_WAIT_MS));
+    }
+  }
 }
 
 function cleanup(id) {
@@ -124,10 +135,10 @@ async function main() {
   try {
     token = readToken();
     chatId = readChatId();
-    if (!token || !chatId) throw new Error('missing bot token or chat id in the Telegram plugin state dir');
+    if (!token || !chatId) throw new Error('missing daemon bot token or chat id (daemon .env, then plugin access.json)');
     fs.mkdirSync(PENDING_DIR, { recursive: true });
     // The record exists before the message does: a tap that beats this script finds the question.
-    writePending(file, record);
+    await writePending(file, record);
     const text = ['Sven butuh keputusanmu', title, ...options.map((o) => `${o.key} · ${o.label}`), '', 'Pilih tombol, atau balas pesan ini.'].join('\n');
     const body = { chat_id: chatId, text };
     if (options.length) {
@@ -136,7 +147,7 @@ async function main() {
     const sent = await telegram('sendMessage', token, body);
     messageId = sent && sent.result && sent.result.message_id;
     if (!messageId) throw new Error('Telegram gave no message id');
-    writePending(file, { ...record, message_id: messageId });
+    await writePending(file, { ...record, message_id: messageId });
   } catch (err) {
     cleanup(id);
     log(`ask: send failed :: ${scrub(err)}`);

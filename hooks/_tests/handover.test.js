@@ -11,7 +11,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'handover-'));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function run(payload, env = {}) {
-  const r = spawnSync('node', [HOOK], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, ...env } });
+  const r = spawnSync('node', [HOOK], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, HANDOVER_CONTEXT_WARN: '150000', HANDOVER_FORCE: '', ...env } });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
 
@@ -138,4 +138,64 @@ test('garbage on stdin never fails the hook', () => {
   const r = spawnSync('node', [HOOK], { input: 'not json', encoding: 'utf8' });
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout.trim(), '');
+});
+
+// Stop at >= 150k: one forced turn that commits and hands over (global CLAUDE.md §6).
+function forced(name, tokens, env = {}, extra = {}) {
+  const p = project(name, { transcript: [assistant(tokens)] });
+  const stateDir = path.join(root, `${name}-state`);
+  const payload = { hook_event_name: 'Stop', cwd: p.dir, transcript_path: p.transcriptPath, session_id: `s-${name}`, ...extra };
+  const go = () => run(payload, { HANDOVER_STATE_DIR: stateDir, ...env });
+  return { go, stateDir };
+}
+
+test('Stop over the threshold blocks once and tells Claude to commit and hand over', () => {
+  const { go } = forced('force', 160000);
+  const first = go();
+  assert.strictEqual(first.status, 0);
+  const out = JSON.parse(first.out);
+  assert.strictEqual(out.decision, 'block');
+  assert.match(out.reason, /160000/);
+  assert.match(out.reason, /\/handover/);
+  assert.match(out.reason, /commit/i);
+  assert.strictEqual(go().out.trim(), '');
+});
+
+test('Stop under the threshold, with the switch off, or while a stop hook runs does not block', () => {
+  assert.strictEqual(forced('small', 100000).go().out.trim(), '');
+  assert.strictEqual(forced('off', 160000, { HANDOVER_FORCE: 'off' }).go().out.trim(), '');
+  assert.strictEqual(forced('active', 160000, {}, { stop_hook_active: true }).go().out.trim(), '');
+});
+
+test('Stop without a session id never blocks', () => {
+  const { go } = forced('nosession', 160000, {}, { session_id: undefined });
+  assert.strictEqual(go().out.trim(), '');
+});
+
+// firstSteps: the heading may be followed by a blank line, and the block ends before the next heading.
+function stateWithResume(name, resume) {
+  const p = project(name, { transcript: [assistant(1000)] });
+  fs.writeFileSync(path.join(p.dir, 'specs', 'RESUME.md'), resume);
+  run({ hook_event_name: 'Stop', cwd: p.dir, transcript_path: p.transcriptPath });
+  return fs.readFileSync(p.state, 'utf8');
+}
+
+test('first steps survive a blank line between the heading and the list', () => {
+  const s = stateWithResume('steps-blank', '# RESUME\n\n## Langkah pertama di sesi baru\n\n1. run the tests\n2. ask the owner\n\n## Temuan terbuka\n\n- something else\n');
+  assert.match(s, /1\. run the tests/);
+  assert.match(s, /2\. ask the owner/);
+  assert.doesNotMatch(s, /something else/);
+});
+
+test('first steps still work when the list follows the heading directly', () => {
+  const s = stateWithResume('steps-tight', '### Langkah pertama di sesi baru\n1. run the tests\n2. ask the owner\n\n### Temuan terbuka\n- something else\n');
+  assert.match(s, /1\. run the tests/);
+  assert.match(s, /2\. ask the owner/);
+  assert.doesNotMatch(s, /something else/);
+});
+
+test('first steps stop at the next heading even with no blank line before it', () => {
+  const s = stateWithResume('steps-heading', '## Langkah pertama di sesi baru\n\n1. run the tests\n## Temuan terbuka\n- something else\n');
+  assert.match(s, /1\. run the tests/);
+  assert.doesNotMatch(s, /something else/);
 });

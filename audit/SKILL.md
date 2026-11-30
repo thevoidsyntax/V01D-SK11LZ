@@ -4,7 +4,7 @@ effort: high
 description: "Whole-repo security and correctness audit: dependency scan, targeted LLM review, incremental baseline, no subagents by default"
 when_to_use: "Use when the user types /audit or asks to audit the whole repo or a path, or when Dina calls it for the QA gate: handover, pre-release sweep, legacy code. For a diff or PR use /code-review or /security-review."
 metadata:
-  version: "6.2.1"
+  version: "6.4.0"
 ---
 
 # /audit v6.2.1
@@ -39,6 +39,8 @@ Run only the scanner for each ecosystem the manifests show, keep high/critical, 
 | `go.mod` | `govulncheck ./...` (only if installed) |
 | any | `osv-scanner -r .` (only if installed) |
 
+When the `supply-chain-risk-auditor` plugin is installed and a manifest or lockfile changed since the baseline, add its report on abandoned or risky dependencies. It sends dependency names to public registries: pass `--offline` when the package names are private.
+
 Install nothing. Compilers and linters (`tsc`, `dotnet build`, `go vet`, `ruff`) are not part of the audit: an A/B run on an 11-bug fixture found the same 11/11 without them, at 26–39% lower cost, and Hexa's tests and build already cover what they catch. Name each dependency finding with the package, installed version, advisory, and fixed version.
 
 Write each command in the syntax of the tool that runs it: the Bash tool is POSIX (`| head -60`, `2>/dev/null`); PowerShell syntax (`| Select-Object -First 60`, `2>$null`) only in the PowerShell tool. If a tool fails to run, say so in the report under "Tools"; never present a tool as run when it was not.
@@ -47,6 +49,7 @@ Write each command in the syntax of the tool that runs it: the Bash tool is POSI
 
 - **Entry points.** Grep routes (`@Get|@Post|@Put|@Patch|@Delete`, `[Http`, `app.get|post|put|patch|delete`, `router.`, `HandleFunc`). For each: auth guard? input validation? ownership check (IDOR)? idempotency key on mutations? multi-table write in a transaction? Read ±40 lines only for handlers with no obvious guard or touching sensitive data.
 - **Master Rules by grep.** `DateTime.Now|new Date()|datetime.now()|time.Now()` in backend (UTC), CORS `*`, hardcoded secrets, queries inside loops (sample), missing `BeginTransaction`/`@Transactional` on multi-table writes.
+- **CI and secrets in motion.** Workflows: a `pull_request_target`, `workflow_run` or `issue_comment` trigger that checks out or runs PR code; `${{ github.event.* }}` interpolated into a `run:` block. Leaks: a type that holds a token or password hash and gets `repr`, `asdict`, `model_dump` or `JSON.stringify`, or goes whole into a logger or a response; password hashing with md5, sha1 or a bare sha256. Each hit needs its exploit path (section 4).
 - **Tier 1 files.** Read whole if 300 lines or fewer: check-then-act races, transaction gaps, tainted data reaching SQL string-building, exec/eval, innerHTML, file paths.
 
 

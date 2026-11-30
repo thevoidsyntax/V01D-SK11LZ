@@ -85,6 +85,22 @@ class RuleTest(unittest.TestCase):
     def test_middle_dot_meta_fires(self):
         self.assertIn("T16", self.ids({"midDots": [{"tag": "p", "text": "Jakarta · 2026 · Gratis"}]}))
 
+    def test_font_families_ceiling_is_three(self):
+        self.assertNotIn("T17", self.ids({"fontFamilies": ["a", "b", "c"]}))
+        self.assertIn("T17", self.ids({"fontFamilies": ["a", "b", "c", "d"]}))
+
+    def test_strained_text_fires_for_size_and_for_leading(self):
+        self.assertIn("T18", self.ids({"smallText": [{"tag": "p", "fontSize": 11, "text": "x"}]}))
+        self.assertIn("T18", self.ids({"tightLeading": [{"tag": "p", "ratio": 1.1, "text": "x"}]}))
+        self.assertEqual(self.ids({"smallText": [], "tightLeading": []}), [])
+
+    def test_long_lines_need_ninety_characters_or_more(self):
+        self.assertNotIn("T19", self.ids({"longLines": [{"tag": "p", "perLine": 87}]}))
+        self.assertIn("T19", self.ids({"longLines": [{"tag": "p", "perLine": 88}]}))
+
+    def test_text_at_the_viewport_edge_fires(self):
+        self.assertIn("T20", self.ids({"edgeText": [{"tag": "p", "gap": 0, "text": "x"}]}))
+
 
 @unittest.skipUnless(HAVE_PLAYWRIGHT, "playwright is not installed")
 class PageTest(unittest.TestCase):
@@ -108,7 +124,7 @@ class PageTest(unittest.TestCase):
         r = self.run_check("taste-tells.html", "--taste")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("house style:", r.stdout)
-        for rid in ("T1", "T2", "T3", "T5", "T7", "T8", "T10", "T11", "T12", "T14", "T15", "T16"):
+        for rid in ("T1", "T2", "T3", "T5", "T7", "T8", "T10", "T11", "T12", "T14", "T15", "T16", "T17", "T18", "T20"):
             self.assertIn(rid, r.stdout, f"{rid} missing:\n{r.stdout}")
 
     def test_strict_mode_fails_the_run(self):

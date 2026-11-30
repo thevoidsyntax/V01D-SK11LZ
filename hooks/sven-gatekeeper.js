@@ -23,7 +23,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { scanCode } = require('./destructive-guard.js');
 
 const HOOKS_DIR = process.env.SVEN_HOOKS_DIR || path.join(os.homedir(), '.claude', 'hooks');
@@ -62,9 +62,21 @@ function log(line) {
 
 const SQL_DESTRUCTIVE = /\b(drop\s+(table|database|schema)|truncate\s+table)\b/i;
 
-function classifyCommand(inv) {
+// Package runners execute another program: `npx prisma migrate reset` is `prisma migrate reset`.
+function unwrapRunner(name, args) {
+  let rest;
+  if (['npx', 'pnpx', 'bunx'].includes(name)) rest = args;
+  else if (['npm', 'pnpm', 'yarn', 'bun'].includes(name) && ['exec', 'dlx', 'x'].includes(String(args[0]).toLowerCase())) rest = args.slice(1);
+  else return null;
+  const i = rest.findIndex((x) => !String(x).startsWith('-'));
+  return i === -1 ? null : { name: String(rest[i]), args: rest.slice(i + 1) };
+}
+
+function classifyCommand(inv, depth = 0) {
   const name = inv.name;
   const args = inv.args;
+  const inner = depth < 3 ? unwrapRunner(name, args) : null;
+  if (inner) return classifyCommand(inner, depth + 1);
   const a = args.map((x) => String(x).toLowerCase());
 
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(name) && a[0] === 'publish') {
@@ -213,6 +225,113 @@ function notify(args) {
   } catch {}
 }
 
+// A single-select question with 2-4 options goes to Telegram as buttons through sven-ask.js, and the
+// hook waits for the tap. The tool call is then denied with the answer as the reason: a hook cannot
+// fill in the tool's own answer, but the model reads the reason and continues from it. Returns null
+// when the question does not qualify, otherwise sven-ask's JSON plus `answer` (the deny reason) when
+// the owner answered. SVEN_ASK_WAIT=0 turns the wait off; the terminal question then runs as before.
+const ASK = path.join(HOOKS_DIR, 'sven-ask.js');
+const ASK_KEYS = ['A', 'B', 'C', 'D'];
+// The chat-first mode: the question shows in the chat first and is escalated to Telegram
+// when it is not answered there. The watchdog owns the escalation.
+const CHAT_RECORD = require('./sven-question.js');
+const WATCHDOG = path.join(HOOKS_DIR, 'sven-ask-watchdog.js');
+
+// The mode: `chat` asks in the chat first and escalates to Telegram after the wait;
+// `telegram` (the default) asks on Telegram first and denies the chat dialog. SVEN_ASK_MODE
+// overrides it.
+function askMode() {
+  const mode = String(process.env.SVEN_ASK_MODE || 'telegram').toLowerCase();
+  return mode === 'chat' ? 'chat' : 'telegram';
+}
+
+// A single-select question with 2-4 options qualifies for the Telegram buttons.
+function qualifies(qs) {
+  const q = qs.length === 1 ? qs[0] : null;
+  const opts = Array.isArray(q?.options) ? q.options : [];
+  if (!q?.question || q.multiSelect || opts.length < 2 || opts.length > ASK_KEYS.length) return null;
+  const labels = opts.map((o) => String(o?.label || '').replace(/;/g, ','));
+  if (labels.some((l) => !l)) return null;
+  return { q, opts, labels };
+}
+
+// Writes the record the watchdog and the PostToolUse hook read, then starts the watchdog in
+// the background: it waits, and asks on Telegram when the chat did not answer in time.
+function startChatFirst(input, qs) {
+  const picked = qualifies(qs);
+  if (!picked) return false;
+  if (process.env.SVEN_TELEGRAM === 'off') return false;
+  if (!fs.existsSync(WATCHDOG)) return false;
+
+  const wait = Number(process.env.SVEN_ASK_WAIT ?? 120);
+  if (!(wait > 0)) return false;
+
+  const file = CHAT_RECORD.recordPath(input.session_id, picked.q.question);
+  CHAT_RECORD.writeRecord(file, {
+    sessionId: input.session_id || '',
+    question: String(picked.q.question),
+    header: String(picked.q.header || ''),
+    options: picked.opts.map((o) => String(o?.label || '').trim()),
+    createdAt: new Date().toISOString(),
+    chatAnswered: false,
+    telegramAnswer: '',
+  });
+  log(`question asked in the chat first :: ${String(picked.q.question).slice(0, 80)}`);
+
+  const timeout = Number(process.env.SVEN_ASK_TIMEOUT ?? 300);
+  try {
+    const child = spawn(process.execPath, [
+      WATCHDOG, '--file', file, '--wait', String(wait * 1000), '--timeout', String(timeout),
+    ], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+  } catch {}
+  return true;
+}
+
+function askOnTelegram(qs) {
+  const wait = Number(process.env.SVEN_ASK_WAIT ?? 120);
+  const picked = qualifies(qs);
+  if (!(wait > 0) || process.env.SVEN_TELEGRAM === 'off' || !fs.existsSync(ASK)) return null;
+  if (!picked) return null;
+  const { q, opts, labels } = picked;
+
+  const r = spawnSync(process.execPath, [
+    ASK, '--title', String(q.question), '--timeout', String(wait),
+    '--options', labels.map((l, i) => `${ASK_KEYS[i]}=${l}`).join(';'),
+  ], { encoding: 'utf8', timeout: (wait + 30) * 1000, windowsHide: true });
+
+  let res = null;
+  try { res = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch {}
+  if (!res) return { kind: 'unavailable' };
+
+  const where = q.header ? ` (${q.header})` : '';
+  if (res.kind === 'button') {
+    const i = ASK_KEYS.indexOf(res.key);
+    if (i < 0) return { kind: 'unavailable' };
+    return { ...res, chosen: String(opts[i].label || ''), answer: `The user answered this question on Telegram${where}: "${opts[i].label}". Treat that as their answer and continue; do not ask it again.` };
+  }
+  if (res.kind === 'text') {
+    return { ...res, chosen: String(res.answer || '').slice(0, 500), answer: `The user replied on Telegram${where} instead of choosing a button: "${String(res.answer || '').slice(0, 500)}". Treat that as their answer (Other) and continue; do not ask it again.` };
+  }
+  return res;
+}
+
+// Records in the chat what was asked on Telegram and what was picked there: the tool call is denied
+// with this as the reason, so without it the chat shows a bare rejection with no question in it.
+function questionRecord(q, options, chosen, header) {
+  const lines = [];
+  lines.push('[SVEN/TELEGRAM] This question was sent to Telegram and answered there, so no chat dialog was opened.');
+  lines.push(`Asked: ${String(q?.question || '').trim()}`);
+  if (header) lines.push(`Header: ${String(header).trim()}`);
+  const opts = Array.isArray(options) ? options : [];
+  if (opts.length) {
+    lines.push(`Options: ${opts.map((o, i) => `${ASK_KEYS[i]}. ${String(o?.label || '').trim()}`).join(' | ')}`);
+  }
+  lines.push(`Answered on Telegram: ${String(chosen || '').trim()}`);
+  lines.push('Treat that as their answer and continue; do not ask it again.');
+  return lines.join('\n');
+}
+
 // --------------------------------------------------------------- output
 
 function emit(obj) {
@@ -246,8 +365,43 @@ function handle(input) {
     const qs = Array.isArray(input.tool_input?.questions) ? input.tool_input.questions : [];
     const heads = qs.map((q) => q?.header || q?.question || '').filter(Boolean).join(' | ');
     log(`question ${heads}`);
-    notify(['--verdict', 'NEED_USER_DECISION', '--title', 'Decision needed', '--domain', 'Decision', '--risk', heads.slice(0, 300), '--next', 'Waiting for your answer']);
-    if (dry) return;
+    if (dry) {
+      notify(['--verdict', 'NEED_USER_DECISION', '--title', 'Decision needed', '--domain', 'Decision', '--risk', heads.slice(0, 300), '--next', 'Waiting for your answer']);
+      return;
+    }
+
+    if (askMode() === 'chat') {
+      // The chat asks first: the question is shown in the terminal and the watchdog escalates
+      // it to Telegram when it is not answered there. The tool call is not denied, so the
+      // native dialog opens and the owner can click it.
+      const escalated = startChatFirst(input, qs);
+      notify(['--verdict', 'NEED_USER_DECISION', '--title', 'Decision needed', '--domain', 'Decision', '--risk', heads.slice(0, 300), '--next', escalated ? 'Answer in the chat; Telegram gets it if you wait' : 'Waiting for your answer']);
+      emit({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          additionalContext:
+            '[SVEN] Frame this question as Sven: state the recommended option first and why it beats the others. ' +
+            'One recommendation, not a survey. ' +
+            (escalated
+              ? 'The question is in the chat first; if the owner does not answer it there, it is escalated to Telegram.'
+              : 'The user was notified on Telegram.'),
+        },
+      });
+      return;
+    }
+
+    const asked = askOnTelegram(qs);
+    if (asked && asked.answer) {
+      log(`question answered on Telegram (${asked.kind})`);
+      const q0 = qs[0] || {};
+      decide('deny', questionRecord(q0, q0.options, asked.chosen, q0.header));
+      return;
+    }
+    // Not answered on Telegram: the question is asked in the terminal. A question the bot never
+    // got (several questions, multi-select, daemon down) still gets the one-way ping.
+    if (!asked || asked.kind === 'unavailable') {
+      notify(['--verdict', 'NEED_USER_DECISION', '--title', 'Decision needed', '--domain', 'Decision', '--risk', heads.slice(0, 300), '--next', 'Waiting for your answer']);
+    }
     emit({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -303,4 +457,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { classifyCommand, criticalFileReason, normalizedPath, actionIdentity, tokenMatches, irreversibleReasons };
+module.exports = { classifyCommand, criticalFileReason, normalizedPath, actionIdentity, tokenMatches, irreversibleReasons, questionRecord };

@@ -5,6 +5,7 @@
     typeSizes: [], headings: [], eyebrows: [], gradients: [], hairlines: [],
     monospace: [], tinyCaps: [], pillBars: [], iconCards: [], nestedCards: [],
     emoji: [], indexNumbers: [], shadows: [], sectionGaps: [], trailingArrows: [], midDots: [],
+    fontFamilies: [], smallText: [], tightLeading: [], longLines: [], edgeText: [],
     viewportHeight: window.innerHeight,
   };
   const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F0FF}\u{FE0F}]/u;
@@ -165,6 +166,42 @@
     if (!own.includes('·')) continue;
     const t = text(el);
     if (t.length <= 120 && t.split('·').length >= 3) out.midDots.push({ tag: el.tagName.toLowerCase(), text: t.slice(0, 80) });
+  }
+
+  // Running text: an element with its own text of 40 or more characters.
+  const prose = els.filter(el => !el.closest(EXEMPT) && !el.matches(HEADING) && hasText(el) && text(el).length >= 40);
+
+  const families = new Set();
+  for (const el of els) {
+    if (!hasText(el) || el.closest('pre,code,kbd,samp')) continue;
+    const first = getComputedStyle(el).fontFamily.split(',')[0].trim().replace(/["']/g, '');
+    if (first && !MONO.test(first)) families.add(first);
+  }
+  out.fontFamilies = [...families];
+
+  for (const el of prose) {
+    const cs = getComputedStyle(el);
+    const fs = parseFloat(cs.fontSize);
+    const lh = parseFloat(cs.lineHeight);
+    const tag = el.tagName.toLowerCase();
+    if (fs < 12) out.smallText.push({ tag, fontSize: Math.round(fs), text: text(el).slice(0, 60) });
+    const lines = lh && !isNaN(lh) ? Math.round(el.getBoundingClientRect().height / lh) : 1;
+    if (lines >= 2 && lh && lh / fs < 1.3) {
+      out.tightLeading.push({ tag, ratio: Math.round((lh / fs) * 100) / 100, text: text(el).slice(0, 60) });
+    }
+    if (lines >= 3) {
+      out.longLines.push({ tag, perLine: Math.round(text(el).length / lines) });
+    }
+  }
+
+  if (window.innerWidth <= 480) {
+    for (const el of prose) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      const gap = Math.round(Math.min(r.left, window.innerWidth - r.right));
+      if (gap < 8) out.edgeText.push({ tag: el.tagName.toLowerCase(), gap, text: text(el).slice(0, 60) });
+    }
   }
 
   const root = document.querySelector('main') || document.body;

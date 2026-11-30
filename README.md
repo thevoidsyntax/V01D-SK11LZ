@@ -34,13 +34,13 @@ git -C $HOME\.claude\skills push
 > git -C $HOME\.claude\skills config user.email "323514556+thevoidsyntax@users.noreply.github.com"
 > ```
 
-## Isi (18 skill)
+## Isi (20 skill)
 
 Tiap subfolder level atas = satu skill (berisi `SKILL.md`).
 
 ```text
 /autor       Analisis proyek yang sudah ada (health check + rekomendasi)
-/autor new   Mulai proyek baru (PRD → scaffold → deteksi stack → rekomendasi pipeline)
+/autor new   Mulai proyek baru (tanya UI language + skala → PRD → scaffold → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
 /autor release  Potong versi dari CHANGELOG (bump semver, catatan, tag, push)
 /agents      Jalankan pipeline 6 persona (plan → design → code → QA → deploy → docs)
 
@@ -57,10 +57,12 @@ Pendukung:
 /audit       Audit repo: tool dulu, review terarah, baseline inkremental (dipakai Dina)
 /ponytail    Tulis kode sesedikit mungkin: cek perlu, yang sudah ada, stdlib, native; edit harus surgical
 /tdd         Test-first: tulis test yang gagal dulu, catat bukti red → green
+/debug       Cari akar masalah sebelum memperbaiki: reproduksi, hipotesis berbukti, verifikasi dengan repro awal; berhenti setelah 3 perbaikan gagal
 /anti-slop   Teks tanpa gaya AI: copy UI, dokumentasi, komentar
 /impeccable  UI tanpa tampilan template AI: keputusan dari brief produk + checklist
 /uicheck     Verifikasi UI di browser sungguhan: overflow 360px, error konsol, label input, house style, jalur keyboard dan fokus
 /fool        Uji rencana sebelum dibangun: 5 mode (asumsi, kontra-argumen, failure mode, red team, audit bukti)
+/rea         Target tanpa source (aplikasi terkompilasi, aplikasi Android, Electron, situs): gerbang izin, observasi terbatas, spek clean-room di specs/LEGACY.md (dipanggil Athena di mode legacy)
 /handover    Serah-terima sesi: tulis section baru di specs/RESUME.md supaya sesi berikutnya lanjut dari state sebenarnya
 /pre-commit-check  Checklist sebelum commit ke repo skill ini (khusus V01D-SK11LZ)
 ```
@@ -95,7 +97,7 @@ Tiga prinsip yang menutup kebiasaan bawaan model, diturunkan dari [andrej-karpat
 - **Surgical changes** — hanya ubah yang diminta; jangan perbaiki kode sebelahnya, jangan refactor yang tidak rusak, ikut style yang ada (`/ponytail`).
 - **Goal-driven** — sukses = terverifikasi; tulis langkah lalu cek dengan command (`/tdd`, gate pipeline).
 
-`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.6) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
+`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.8) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
 
 ## Hooks user-level
 

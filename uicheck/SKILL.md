@@ -1,9 +1,9 @@
 ---
 name: uicheck
-description: "Render a web UI in a real browser and report what markup review cannot: horizontal overflow at narrow widths, console errors, unlabelled inputs, images without alt, and with --a11y a Tab walk for keyboard reach and visible focus. Use when a UI change must be verified in the browser, not read in the source."
+description: "Render a web UI in a real browser; report overflow at narrow widths, console errors, unlabelled inputs, missing alt, and (--a11y) keyboard focus."
 when_to_use: "Use when UI work needs proof it renders: after building or changing a page, component, or layout; before handing UI to Dina; when /impeccable asks about 360px width, overflow, console errors, form accessibility, keyboard paths, or focus. Needs a running dev server or a static file path."
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # UICheck — verify the render, not the source
@@ -74,12 +74,16 @@ python ~/.claude/skills/uicheck/scripts/check.py <url> --width 360 --taste
 | T14 | A gradient fill or gradient text |
 | T15 | An arrow (`→`, `->`) at the end of link or button text |
 | T16 | A meta string joined with middle dots (`A · B · C`) |
+| T17 | More than three font families (monospace in code excluded) |
+| T18 | Running text under 12px, or a multi-line paragraph leaded under 1.3 |
+| T19 | Prose lines of about 88 characters or more, over three lines or more |
+| T20 | Running text within 8px of the viewport edge (checked at 480px wide or less) |
 
 The findings are warnings. A page that uses one on purpose — because the PRD asks for it by name — is not a failure, and `--taste-strict` stays off unless the PRD forbids all of them.
 
 The rules live in `scripts/taste_rules.py` and decide from a measurement dict, so they can be tested without a browser. The browser part is `scripts/taste_probe.js`, which only measures. Tests: `python -m unittest uicheck/scripts/test_taste_rules.py -v`, with pages in `fixtures/`.
 
-The rule set and the direction library follow taste-skill by Leonxlnx (MIT, github.com/leonxlnx/taste-skill); the measurements and the decisions here are this repo's own.
+The rule set and the direction library follow taste-skill by Leonxlnx (MIT, github.com/leonxlnx/taste-skill); T17-T20 follow gates 37, 75, 25 and 72 of Hallmark by Nutlope (MIT, github.com/nutlope/hallmark, commit 04977e1). The measurements and the decisions here are this repo's own.
 
 ## 4. Accessibility (`--a11y`)
 

@@ -13,7 +13,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sven-gate-'));
 const TOKEN = path.join(tmp, '.sven-approved.json');
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const ENV = { ...process.env, SVEN_HOOKS_DIR: tmp, SVEN_LOG_DIR: tmp, SVEN_TELEGRAM: 'off' };
+// The mode is pinned: the ambient environment may set SVEN_ASK_MODE for the machine, and
+// these tests are about the telegram mode.
+const ENV = { ...process.env, SVEN_HOOKS_DIR: tmp, SVEN_LOG_DIR: tmp, SVEN_TELEGRAM: 'off', SVEN_ASK_MODE: 'telegram' };
 delete ENV.SVEN_ADVISOR;
 delete ENV.SVEN_GATEKEEPER;
 
@@ -65,6 +67,26 @@ test('irreversible commands are denied with an ActionHash', () => {
     const r = run(bash(cmd));
     assert.strictEqual(decision(r), 'deny', cmd);
     assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /ActionHash: [0-9a-f]{64}/, cmd);
+  }
+});
+
+test('a package runner is looked through: npx prisma migrate reset is prisma migrate reset', () => {
+  for (const cmd of [
+    'npx prisma migrate reset',
+    'npx --yes prisma migrate reset --force',
+    'pnpx prisma migrate reset',
+    'bunx prisma migrate reset',
+    'pnpm dlx prisma migrate reset',
+    'npm exec -- prisma migrate reset',
+    'yarn dlx vercel --prod',
+    'npx npm publish',
+  ]) {
+    const r = run(bash(cmd));
+    assert.strictEqual(decision(r), 'deny', cmd);
+    assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /ActionHash: [0-9a-f]{64}/, cmd);
+  }
+  for (const cmd of ['npx prettier --write .', 'npx', 'npm exec', 'pnpm dlx create-vite', 'npx --yes']) {
+    assert(silent(run(bash(cmd))), cmd);
   }
 });
 
@@ -135,6 +157,51 @@ test('AskUserQuestion gets Sven framing and is not blocked', () => {
   assert.strictEqual(r.json.hookSpecificOutput.hookEventName, 'PreToolUse');
   assert.match(r.json.hookSpecificOutput.additionalContext, /Sven/);
   assert.strictEqual(decision(r), null);
+});
+
+// A stand-in for sven-ask.js: prints FAKE_ASK and records its arguments.
+const ARGS_LOG = path.join(tmp, 'ask-args.json');
+function fakeAsk(json) {
+  fs.writeFileSync(path.join(tmp, 'sven-ask.js'),
+    `require('fs').writeFileSync(${JSON.stringify(ARGS_LOG)}, JSON.stringify(process.argv.slice(2)));` +
+    `process.stdout.write(${JSON.stringify(JSON.stringify(json))} + '\\n');`);
+  fs.rmSync(ARGS_LOG, { force: true });
+}
+const ask = (q, env = {}) => run({ session_id: 's1', tool_name: 'AskUserQuestion', tool_input: { questions: [q] } }, { SVEN_TELEGRAM: '', ...env });
+const choice = { header: 'Push', question: 'Push now?', options: [{ label: 'Push (Recommended)' }, { label: 'Not now; later' }] };
+
+test('a Telegram button tap answers AskUserQuestion: the call is denied with the answer', () => {
+  fakeAsk({ id: 'x', kind: 'button', key: 'B', answer: 'Not now, later' });
+  const r = ask(choice);
+  assert.strictEqual(decision(r), 'deny');
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /Answered on Telegram: Not now; later/);
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /Asked: Push now\?/);
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /Options: A\. Push \(Recommended\) \| B\. Not now; later/);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(ARGS_LOG, 'utf8')).slice(-2), ['--options', 'A=Push (Recommended);B=Not now, later']);
+});
+
+test('a Telegram text reply is passed on as the answer', () => {
+  fakeAsk({ id: 'x', kind: 'text', answer: 'tunggu besok' });
+  const r = ask(choice);
+  assert.strictEqual(decision(r), 'deny');
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /tunggu besok/);
+});
+
+test('timeout falls back to the terminal question', () => {
+  fakeAsk({ id: 'x', kind: 'timeout' });
+  const r = ask(choice);
+  assert.strictEqual(decision(r), null);
+  assert.match(r.json.hookSpecificOutput.additionalContext, /Sven/);
+});
+
+test('questions that cannot be buttons skip the wait', () => {
+  fakeAsk({ id: 'x', kind: 'button', key: 'A', answer: 'x' });
+  assert.strictEqual(decision(ask({ ...choice, multiSelect: true })), null);
+  assert.strictEqual(decision(ask({ ...choice, options: [{ label: 'only one' }] })), null);
+  assert.strictEqual(decision(ask(choice, { SVEN_ASK_WAIT: '0' })), null);
+  assert.strictEqual(decision(ask(choice, { SVEN_TELEGRAM: 'off' })), null);
+  const two = run({ session_id: 's1', tool_name: 'AskUserQuestion', tool_input: { questions: [choice, choice] } }, { SVEN_TELEGRAM: '' });
+  assert.strictEqual(decision(two), null);
 });
 
 test('kill switch and dry run never block', () => {

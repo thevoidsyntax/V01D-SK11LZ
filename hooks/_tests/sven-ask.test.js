@@ -15,6 +15,7 @@ const logDir = path.join(tmp, 'logs');
 const pendingDir = path.join(tmp, 'pending');
 const coreDir = path.join(tmp, 'core');
 let received = [];
+let sendDelayMs = 0;
 let server;
 let api;
 const keepAlive = [];
@@ -28,7 +29,7 @@ before(async () => {
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       received.push({ url: req.url, body: JSON.parse(body) });
-      res.end(JSON.stringify({ ok: true, result: { message_id: 321 } }));
+      setTimeout(() => res.end(JSON.stringify({ ok: true, result: { message_id: 321 } })), sendDelayMs);
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -41,10 +42,13 @@ after(() => {
 });
 beforeEach(() => {
   received = [];
+  sendDelayMs = 0;
   fs.rmSync(pendingDir, { recursive: true, force: true });
   fs.rmSync(coreDir, { recursive: true, force: true });
   fs.mkdirSync(coreDir, { recursive: true });
   fs.writeFileSync(path.join(coreDir, 'daemon.marker'), String(process.pid));
+  // The daemon polls its own bot; the plugin's token (stateDir/.env) belongs to another bot.
+  fs.writeFileSync(path.join(coreDir, '.env'), 'OTHER=1\nTELEGRAM_BOT_TOKEN="654321:DAEMON-token_xyz"\n');
 });
 
 function start(args, env = {}) {
@@ -90,7 +94,8 @@ test('a question goes out with buttons and the button answer comes back', async 
   assert.strictEqual(pending.message_id, 321);
   assert.deepStrictEqual(pending.options, [{ key: 'A', label: 'rollback dulu' }, { key: 'B', label: 'lanjut' }]);
   const sent = calls('sendMessage')[0];
-  assert.strictEqual(received[0].url, '/bot123456:FAKE-token_abc/sendMessage');
+  // Sent through the daemon's bot, the only one whose button taps the daemon receives.
+  assert.strictEqual(received[0].url, '/bot654321:DAEMON-token_xyz/sendMessage');
   assert.strictEqual(sent.body.chat_id, '999');
   assert.match(sent.body.text, /Gate A atau B\?/);
   assert.match(sent.body.text, /balas pesan ini/);
@@ -102,6 +107,21 @@ test('a question goes out with buttons and the button answer comes back', async 
   assert.strictEqual(r.code, 0);
   assert.deepStrictEqual(JSON.parse(r.out), { id: pending.id, kind: 'button', key: 'B', answer: 'lanjut' });
   assert.deepStrictEqual(fs.readdirSync(pendingDir), []);
+});
+
+// On Windows a rename over a file another process has open fails with EPERM. The daemon (and the
+// test's own polling) reads the pending record while the hook rewrites it with the message id.
+test('a reader holding the pending record open does not make the question fail', async () => {
+  sendDelayMs = 200;
+  const { done } = start(['--title', 'Dibaca daemon', '--options', 'A=ya;B=tidak']);
+  const name = await waitFor(pendingFile);
+  const fd = fs.openSync(path.join(pendingDir, name), 'r');
+  const release = sleep(350).then(() => fs.closeSync(fd));
+  const pending = await readPending();
+  await release;
+  assert.strictEqual(pending.message_id, 321);
+  answer(pending.id, { kind: 'button', key: 'A', answer: 'ya' });
+  assert.deepStrictEqual(JSON.parse((await done).out), { id: pending.id, kind: 'button', key: 'A', answer: 'ya' });
 });
 
 test('a text answer comes back and the buttons are taken off the message', async () => {
