@@ -5,9 +5,9 @@
 //        --risk "..." --next "..."
 //
 // Verdict-only: APPROVED is logged but not sent. The same message is sent at most once per
-// DEDUPE_MS. Credentials are read at run time: TELEGRAM_BOT_TOKEN from the h3x4 daemon's .env
-// (~/.h3x4-core), the chat id (first allowFrom) from the Telegram plugin's access.json; nothing is
-// stored here.
+// DEDUPE_MS. Credentials are read at run time from the h3x4 daemon's .env (~/.h3x4-core):
+// TELEGRAM_BOT_TOKEN and the chat id ADMIN_TELEGRAM_ID. Without that id, the chat id falls back to the
+// first allowFrom of the Telegram plugin's access.json. Nothing is stored here.
 //
 // Switches: SVEN_TELEGRAM=off disables. Test overrides: H3X4_CORE_DIR, SVEN_TELEGRAM_DIR,
 // SVEN_TELEGRAM_API, SVEN_LOG_DIR.
@@ -51,7 +51,14 @@ function readToken() {
   return m ? m[1].replace(/^["']|["']$/g, '') : '';
 }
 
+// The daemon's own admin id comes first: it lives in the same .env as the token and does not depend on
+// the Telegram plugin, which is disabled. The plugin's access.json is the fallback.
 function readChatId() {
+  try {
+    const env = fs.readFileSync(path.join(CORE_DIR, '.env'), 'utf8');
+    const m = /^\s*ADMIN_TELEGRAM_ID\s*=\s*["']?(\d+)["']?\s*$/m.exec(env);
+    if (m) return m[1];
+  } catch {}
   const access = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'access.json'), 'utf8'));
   return Array.isArray(access.allowFrom) && access.allowFrom.length ? String(access.allowFrom[0]) : '';
 }
@@ -96,7 +103,7 @@ async function main() {
   try {
     const token = readToken();
     const chatId = readChatId();
-    if (!token || !chatId) throw new Error('missing bot token (daemon .env) or chat id (plugin access.json)');
+    if (!token || !chatId) throw new Error('missing bot token or chat id (daemon .env, then plugin access.json)');
     const res = await fetch(`${API}/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

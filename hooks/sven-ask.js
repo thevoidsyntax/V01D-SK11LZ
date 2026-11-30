@@ -13,7 +13,7 @@
 //   {"kind":"invalid","reason"}             no title
 //
 // On timeout, unavailable or invalid the caller asks in the terminal instead. The bot token comes from
-// the daemon's own .env (it polls that bot), the chat id from the Telegram plugin's access.json.
+// the daemon's own .env (it polls that bot), the chat id from ADMIN_TELEGRAM_ID there (the plugin's access.json is the fallback).
 //
 // Switches: SVEN_TELEGRAM=off disables. Test overrides: SVEN_PENDING_DIR, H3X4_CORE_DIR,
 // SVEN_TELEGRAM_DIR, SVEN_TELEGRAM_API, SVEN_LOG_DIR, SVEN_ASK_POLL_MS.
@@ -135,7 +135,7 @@ async function main() {
   try {
     token = readToken();
     chatId = readChatId();
-    if (!token || !chatId) throw new Error('missing daemon bot token (daemon .env) or chat id (plugin access.json)');
+    if (!token || !chatId) throw new Error('missing daemon bot token or chat id (daemon .env, then plugin access.json)');
     fs.mkdirSync(PENDING_DIR, { recursive: true });
     // The record exists before the message does: a tap that beats this script finds the question.
     await writePending(file, record);
