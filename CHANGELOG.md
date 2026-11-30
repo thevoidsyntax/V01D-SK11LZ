@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The gatekeeper's decision log trims itself by age (`hooks/sven-gatekeeper.js`).** `~/.claude/logs/sven-gatekeeper.log` grows on every asked or denied action and never shrank: 373 lines in eight days, 89 KB, still growing. `log()` now drops the lines older than `SVEN_LOG_MAX_AGE_DAYS` (default 14) after every append, so the file holds a fixed window instead of growing for as long as the machine is on. A line whose timestamp cannot be parsed is kept: a broken line must not decide the file's fate. The other two log writers (`sven-ask-watchdog.js`, `sven-telegram-notify.js`) keep their own append-only files; both stay in the hundreds of bytes. 1 hook test added.
+
+### Rollback
+- No schema change. Drop the `trimLog` call in `log()` and the `SVEN_LOG_MAX_AGE_DAYS` constant, or `git revert` the commit.
+
 ## [4.4.1] - 2026-11-25
 
 The 4.4.0 fixes hold up under a second review, and the `sven-ask` test harness no longer flakes when the whole suite runs together.
