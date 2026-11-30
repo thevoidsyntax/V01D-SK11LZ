@@ -1,6 +1,6 @@
-# Master Rules v9.6 - Streamlined
+# Master Rules v9.7 - Streamlined
 
-> Snapshot of the user-level `~/.claude/CLAUDE.md`, version 9.6, taken 2026-11-18.
+> Snapshot of the user-level `~/.claude/CLAUDE.md`, version 9.7, taken 2026-11-29.
 > The live file stays outside this repo, so this copy is the audit trail: if the live file is lost or restored from a backup, this is what it said.
 > The `# graphify` block at the end is written by `graphify install` on the machine and is not part of the maintained rules.
 
@@ -37,6 +37,12 @@
 - Think before coding: sebut asumsi eksplisit, tawarkan interpretasi lain kalau ambigu, stop & tanya kalau tidak jelas
 - Surgical changes: hanya ubah yang diminta; jangan "perbaiki" kode/komentar di sebelahnya, jangan refactor yang tidak rusak, ikut style yang ada; hapus hanya orphan yang kamu buat
 - Goal-driven: sukses = terverifikasi. Tulis langkah → cek (test/command), lalu jalankan sampai hijau
+
+### 1b. Workflow
+- Pekerjaan 3+ langkah atau keputusan arsitektur: tulis rencana singkat dulu. Kalau melenceng, berhenti dan susun ulang, jangan terus mendorong
+- Subagent untuk riset, eksplorasi, atau analisis paralel; satu tugas per subagent. Bukan default: tiap subagent mulai dingin dan memakan biaya
+- Setelah koreksi dari user: simpan memori `feedback` (Why + How to apply) agar kesalahan yang sama tidak terulang. Subagent tidak menyimpan memori, sesi utama yang menulis
+- Bug dengan penyebab sudah terreproduksi: perbaiki langsung, tanpa minta dituntun. Commit, push, dan gerbang §8/§11 tetap berlaku
 
 ### 2. Project Scale
 | Type | Approach |
@@ -130,4 +136,4 @@ Baris lain (boilerplate comment, AI phrase, arrow anti-pattern, hardcoded secret
 
 ---
 
-**Versi:** 9.6
+**Versi:** 9.7

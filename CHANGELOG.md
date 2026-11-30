@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **The denial reason for a Telegram answer now records the question.** The chat showed a bare "the user answered on Telegram" with no question and no options in it, so the transcript did not say what had been asked. The reason now names the question, the header, every option and the answer. 1 gatekeeper test updated.
+- **Master Rules 9.7: §1b Workflow, four rules the global file did not have.** A pasted generic "workflow orchestration" spec was mostly already covered (analyze first, surgical changes, verified success, `/debug`, `/fool`, `/tdd`, `/ponytail`), so only the gaps went in: a written plan for 3+ steps with stop-and-replan when it goes sideways, subagents one task each and not by default, a `feedback` memory after every user correction, and fixing a reproduced bug without hand-holding (commit, push, §8 and §11 gates unchanged). The spec's `tasks/todo.md` and `tasks/lessons.md` were left out on Sven's advice (CONSULT 4): a third progress file next to `specs/` would drift like the two RESUME files already do, and a lessons section in `RESUME.md` is rewritten each session. Plan lives in plan mode and `/handover`; lessons live in per-project auto-memory. `global-CLAUDE.md` mirrors it.
 
 ## [4.5.1] - 2026-11-26
 
