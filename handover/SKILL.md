@@ -1,9 +1,9 @@
 ---
 name: handover
 description: "Write the next-session handover: phase state, first steps, open findings. Trigger: /handover, or before leaving a long task."
-when_to_use: "Use when the user says /handover, 'serah terima' or 'lanjut sesi baru', when the context passed 150k tokens, or when a subagent died on an API error with the work half done."
+when_to_use: "Use when the user says /handover, 'serah terima' or 'lanjut sesi baru', when the context passed the `HANDOVER_CONTEXT_WARN` threshold (250k tokens on this machine), or when a subagent died on an API error with the work half done."
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # /handover
@@ -14,8 +14,8 @@ is the note that tells the next session where the task stands.
 ## When to run it
 
 - the user says `/handover`, "serah terima", "lanjut sesi baru";
-- the context of the session is large (the hook warns from 150k tokens on
-  this machine - the provider's 400 errors hit 10x more often above that);
+- the context of the session is large (the hook warns from `HANDOVER_CONTEXT_WARN`:
+  250k tokens on this machine, 150k by default in the code, where the provider's 400 errors hit 10x more often);
 - a subagent died on an API error and the work is half done.
 
 ## What to read first
