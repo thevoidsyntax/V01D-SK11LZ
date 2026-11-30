@@ -3,7 +3,7 @@ name: autor
 description: "Project intelligence: health scan, new-project wizard, roadmap progress, release cutting, and the 6-persona pipeline recommendation"
 when_to_use: "Use when starting a new project, analyzing existing codebase, cutting a release, or needing project intelligence. Run /autor scan for project health check, /autor new for fresh projects, /autor release to cut a version."
 metadata:
-  version: "3.15.0"
+  version: "3.15.1"
 ---
 
 # AUTOR - PROJECT INTELLIGENCE
@@ -114,7 +114,7 @@ Berikutnya: E3 Reporting — specs/prd/E3-reporting.md
 
 Name the next epic as the first row with `todo` whose `Depends on` epics are all `done`. If none is ready, say which epic is blocking. When the roadmap has a position block, print its summary, verified, and next lines, then the pipeline table of the epic that is `in progress` as one line per phase (`✅ Build · Hexa`, `☐ Gate round 2 · Dina`). Read the state from there; never rebuild it from `specs/HANDOFF.md`. End with the epic route: `Run: "mulai epic E3" or /agents epic`.
 
-The epic route is `/agents epic`: one epic per run (KLIEN: Athena → Hexa → Dina → Frans → Vika; PRIBADI: Hexa → Dina plus what the route rules add).
+The epic route is `/agents epic`, one epic per run; its phases come from `~/.claude/skills/agents/SKILL.md` section 1.
 
 ## 🎯 COMMAND HANDLERS
 
