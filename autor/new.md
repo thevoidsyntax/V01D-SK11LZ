@@ -22,9 +22,13 @@ Dibaca `autor/SKILL.md` saat `/autor new` dijalankan. Section 4 di sana = rekome
 
 Never ask the code language: it is English by the user's global rules, and only user-facing text follows the UI language.
 
-**Step 2:** Run `/satria` to turn the idea into `specs/PRD.md`, then end your turn: summarize the PRD and its assumptions and ask for approval. For a product with several features, Satria uses roadmap mode and writes `specs/ROADMAP.md` with one PRD per epic — summarize the roadmap and the first epic instead. Plan mode may not hold in a headless or auto session, so the stop is yours to make. Do not run Step 3 or invoke `/athena` in the same turn; Satria's `[HANDOFF]` line is not a trigger here.
+**Step 2:** Run `/satria` to turn the idea into `specs/PRD.md`, then end your turn: summarize the PRD and its assumptions and ask for approval. In the summary, name every data shape or interface the PRD relies on but does not define (a stored file format, a payload, a schema), e.g. "FR-DATA-003 checks 'the expected shape' of the data file; the shape is not defined". Each one adds Athena to the route in Step 6, so the owner can define it now or accept the extra phase. For a product with several features, Satria uses roadmap mode and writes `specs/ROADMAP.md` with one PRD per epic — summarize the roadmap and the first epic instead. Plan mode may not hold in a headless or auto session, so the stop is yours to make. Do not run Step 3 or invoke `/athena` in the same turn; Satria's `[HANDOFF]` line is not a trigger here.
 
-**Step 3:** Scaffold the project yourself; there is no scaffolding skill. Use the stack from the approved PRD, the scale from Step 1b, and the folder layout from the user's global `CLAUDE.md` rules. Create: `git init` if needed, `.gitignore` (the stack's ignores plus `specs/.pending/` and `specs/.state.md`), `.env.example` (no secrets, every variable the code reads), a manifest with start/test scripts, one passing test, and the **project `CLAUDE.md`**:
+**Step 3:** Scaffold the project yourself; there is no scaffolding skill. Use the stack from the approved PRD, the scale from Step 1b, and the folder layout from the user's global `CLAUDE.md` rules. Create: `git init` if needed, `.gitignore` (the stack's ignores plus `specs/.pending/` and `specs/.state.md`), `.env.example` (no secrets, every variable the code or the PRD reads; the scaffold has no feature code yet, so the PRD is usually the only source), a manifest with start/test scripts, one passing test, and the **project `CLAUDE.md`**.
+
+Write `README.md` and the project `CLAUDE.md` before the install command: a manifest can point at the README (`readme = "README.md"` in `pyproject.toml`, `"readme"` in `package.json`), and the build that the install step triggers fails on a missing file (`uv add` stopped with `failed to open file … README.md` in the 2026-11-30 trial).
+
+The project `CLAUDE.md`:
 
 ```markdown
 # <project> — Claude Code guide
@@ -67,7 +71,7 @@ Install nothing from the internet unless the user allowed it. No feature code.
 
 1. **Commands run** — every command in the project `CLAUDE.md` `Commands:` line was executed once and exited 0. A command that was not run is a fail, not a pass. Run the install command and the test command at minimum.
 2. **One green test** — the scaffold's test passes and prints its result.
-3. **`.env.example`** — lists every variable the code reads, holds no real value and no secret.
+3. **`.env.example`** — lists every variable the code or the PRD reads, holds no real value and no secret.
 4. **Project `CLAUDE.md`** — carries all nine keys: `Scale:`, `UI language:`, `Code language:`, `Artifact language:`, `Stack:`, `Commands:`, `Layout:`, `Conventions:`, `Specs:`.
 5. **Clean tree** — `git status --short` shows only the scaffold files, and runtime output (`logs/`, `data/`, build artifacts) is gitignored.
 
