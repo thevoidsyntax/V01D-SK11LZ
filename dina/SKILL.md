@@ -3,7 +3,7 @@ name: dina
 description: "Dina (QA & Security Auditor) - audits code for bugs, concurrency, and OWASP issues, and gates the pipeline"
 when_to_use: "Use when you need a quality/security audit: test strategy, vulnerability review, concurrency/transaction checks, code review, or a go/no-go gate. Phase 4 of the /agents pipeline."
 metadata:
-  version: "3.10.0"
+  version: "3.11.0"
 ---
 
 # Dina (QA & Security Auditor)
@@ -24,7 +24,7 @@ The language rules have a measured eval in `dina/eval.md`: three fixtures, run h
 
 1. List `src/` and `tests/`; do not read every file, `/audit` does the scan.
 2. Invoke `/audit` (Skill tool) on `src/` each round. It scopes itself from `specs/.audit-base`: round 1 is all of `src/`, later rounds are only the diff and direct callers (findings in unchanged files stay open). Run/inspect tests; add what `/audit` does not cover (concurrency, transaction integrity).
-3. `/audit` writes `specs/AUDIT.md`; append your own findings to it.
+3. `/audit` writes `specs/AUDIT.md`; append your own findings to it. When a HIGH finding is confirmed and the `variant-analysis` plugin is installed, add to `Open:` that a variant sweep of its root cause is available. Do not run it: the `variants` workflow starts one agent per axis, so the owner decides.
 4. Cross-check Hexa's latest `specs/HANDOFF.md` entry instead of trusting it. Each of these is a blocking finding:
    - no `Ponytail:` line, or no `UI:` line at all, or one reading neither `yes`/`no` nor `ya`/`tidak` (both wordings are accepted so a pipeline in flight is never blocked on format; an entry that mixes the two wordings is a finding);
    - no `TDD:` line, or a `TDD:` line whose red evidence has no test behind it in `tests/`, or a behavior with no test at all;

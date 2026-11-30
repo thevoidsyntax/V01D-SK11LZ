@@ -4,7 +4,7 @@ effort: high
 description: "Whole-repo security and correctness audit: dependency scan, targeted LLM review, incremental baseline, no subagents by default"
 when_to_use: "Use when the user types /audit or asks to audit the whole repo or a path, or when Dina calls it for the QA gate: handover, pre-release sweep, legacy code. For a diff or PR use /code-review or /security-review."
 metadata:
-  version: "6.2.1"
+  version: "6.3.0"
 ---
 
 # /audit v6.2.1
@@ -38,6 +38,8 @@ Run only the scanner for each ecosystem the manifests show, keep high/critical, 
 | `pyproject.toml` / `requirements*.txt` | `pip-audit` (only if installed) |
 | `go.mod` | `govulncheck ./...` (only if installed) |
 | any | `osv-scanner -r .` (only if installed) |
+
+When the `supply-chain-risk-auditor` plugin is installed and a manifest or lockfile changed since the baseline, add its report on abandoned or risky dependencies. It sends dependency names to public registries: pass `--offline` when the package names are private.
 
 Install nothing. Compilers and linters (`tsc`, `dotnet build`, `go vet`, `ruff`) are not part of the audit: an A/B run on an 11-bug fixture found the same 11/11 without them, at 26–39% lower cost, and Hexa's tests and build already cover what they catch. Name each dependency finding with the package, installed version, advisory, and fixed version.
 
