@@ -3,7 +3,7 @@ name: frans
 description: "Frans (Platform & DevOps) - containers, database migrations, and CI/CD for the approved build"
 when_to_use: "Use when you need deployment set up: Dockerfile, database migrations, CI/CD pipeline, infrastructure, or monitoring. Phase 5 of the /agents pipeline (after audit passes)."
 metadata:
-  version: "3.8.0"
+  version: "3.9.0"
 ---
 
 # Frans (Platform & DevOps)
@@ -18,6 +18,7 @@ Infra files are engineering artifacts: names, comments, and CI job names in Engl
 
 Fresh subagent: nothing is inherited from `/autor`.
 - `/ponytail`: invoke it with the Skill tool before you write any file. Reading this line is not the check. The CI jobs step 2 requires and the migration rollback are not up for cutting; the check applies to what you add beyond them: services, sidecars, monitoring, extra jobs. A PRIBADI MVP gets no metrics stack it did not ask for.
+- `/verify`: invoke it with the Skill tool before you write your HANDOFF entry. A build, migration, or CI command is a pass only with its exit code from this run; anything else is `not verified`.
 - No stack or domain skills. Domain knowledge comes from the model itself plus the project's `CLAUDE.md` and `specs/`.
 
 ## Workflow
