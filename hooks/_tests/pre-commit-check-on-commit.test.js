@@ -96,3 +96,30 @@ test('malformed stdin does not crash the hook', () => {
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout.trim(), '');
 });
+
+// Check 8 as written in the real pre-commit-check/SKILL.md, run against a temp HOME.
+const REAL_SKILL = fs.readFileSync(path.join(__dirname, '..', '..', 'pre-commit-check', 'SKILL.md'), 'utf8');
+const CHECK8 = REAL_SKILL.match(/^```bash\r?\n([\s\S]*?)\r?\n```\s*$/m)[1].replace(/\r/g, '').split('# 8.')[1];
+
+function liveHookFixture(repoContent, liveContent) {
+  const dir = fixture(`# 8.${CHECK8}`);
+  const home = path.join(tmp, `home${seq}`);
+  fs.mkdirSync(path.join(home, '.claude', 'hooks'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'hooks'));
+  fs.writeFileSync(path.join(dir, 'hooks', 'a.js'), repoContent);
+  fs.writeFileSync(path.join(home, '.claude', 'hooks', 'a.js'), liveContent);
+  spawnSync('git', ['-C', dir, '-c', 'core.autocrlf=false', 'add', 'hooks/a.js']);
+  return { dir, env: { HOME: home } };
+}
+
+test('check 8: a live hook that differs only in line endings is not drift', () => {
+  const { dir, env } = liveHookFixture('one\r\ntwo\r\n', 'one\ntwo\n');
+  assert.ok(silent(run(dir, COMMIT, env)), 'CRLF checkout of the same hook was reported as drift');
+});
+
+test('check 8: a live hook with different content is still drift', () => {
+  const { dir, env } = liveHookFixture('one\r\ntwo\r\n', 'one\nTHREE\n');
+  const r = run(dir, COMMIT, env);
+  assert.ok(denied(r));
+  assert.match(reason(r), /live hook differs from hooks\/a\.js/);
+});
