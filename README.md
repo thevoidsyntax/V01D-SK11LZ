@@ -40,7 +40,7 @@ Tiap subfolder level atas = satu skill (berisi `SKILL.md`).
 
 ```text
 /autor       Analisis proyek yang sudah ada (health check + rekomendasi)
-/autor new   Mulai proyek baru (PRD → scaffold → deteksi stack → rekomendasi pipeline)
+/autor new   Mulai proyek baru (tanya UI language + skala → PRD → scaffold → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
 /autor release  Potong versi dari CHANGELOG (bump semver, catatan, tag, push)
 /agents      Jalankan pipeline 6 persona (plan → design → code → QA → deploy → docs)
 
@@ -97,7 +97,7 @@ Tiga prinsip yang menutup kebiasaan bawaan model, diturunkan dari [andrej-karpat
 - **Surgical changes** — hanya ubah yang diminta; jangan perbaiki kode sebelahnya, jangan refactor yang tidak rusak, ikut style yang ada (`/ponytail`).
 - **Goal-driven** — sukses = terverifikasi; tulis langkah lalu cek dengan command (`/tdd`, gate pipeline).
 
-`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.7) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
+`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.8) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
 
 ## Hooks user-level
 

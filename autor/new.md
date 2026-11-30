@@ -15,15 +15,20 @@ Dibaca `autor/SKILL.md` saat `/autor new` dijalankan. Section 4 di sana = rekome
 6. 🎮 Game
 ```
 
-**Step 1b:** Ask the UI language with one question: Indonesian, English, or both. The product's language is the user's call. Never ask the code language: it is English by the user's global rules, and only user-facing text follows the UI language.
+**Step 1b:** Ask two questions in the same turn:
+
+1. **UI language** — Indonesian, English, or both. The product's language is the user's call.
+2. **Scale** — `PRIBADI` (MVP, satu orang, tanpa SLA klien) or `KLIEN` (enterprise, ADR docs, full docs, DDD/Clean Architecture, CI dan rilis sebagai ganti). Scale menentukan rute pipeline dan jadi harus dijawab di sini. Kalau user tidak menjawab, pakai default `PRIBADI` dan sebut default itu di ringkasan.
+
+Never ask the code language: it is English by the user's global rules, and only user-facing text follows the UI language.
 
 **Step 2:** Run `/satria` to turn the idea into `specs/PRD.md`, then end your turn: summarize the PRD and its assumptions and ask for approval. For a product with several features, Satria uses roadmap mode and writes `specs/ROADMAP.md` with one PRD per epic — summarize the roadmap and the first epic instead. Plan mode may not hold in a headless or auto session, so the stop is yours to make. Do not run Step 3 or invoke `/athena` in the same turn; Satria's `[HANDOFF]` line is not a trigger here.
 
-**Step 3:** Scaffold the project yourself; there is no scaffolding skill. Use the stack from the approved PRD and the folder layout from the user's global `CLAUDE.md` rules. Create: `git init` if needed, `.gitignore` (the stack's ignores plus `specs/.pending/` and `specs/.state.md`), `.env.example` (no secrets), a manifest with start/test scripts, one passing test, a README stub, and the **project `CLAUDE.md`**:
+**Step 3:** Scaffold the project yourself; there is no scaffolding skill. Use the stack from the approved PRD, the scale from Step 1b, and the folder layout from the user's global `CLAUDE.md` rules. Create: `git init` if needed, `.gitignore` (the stack's ignores plus `specs/.pending/` and `specs/.state.md`), `.env.example` (no secrets, every variable the code reads), a manifest with start/test scripts, one passing test, and the **project `CLAUDE.md`**:
 
 ```markdown
 # <project> — Claude Code guide
-Scale: PRIBADI | KLIEN
+Scale: <PRIBADI or KLIEN from Step 1b>
 UI language: <language of labels, messages, and copy, from Step 1b>
 Code language: English (identifiers, comments, file names, DB columns, enums, API fields)
 Artifact language: English (PRD, ADR, HANDOFF, ROADMAP, docs, commit messages, PR bodies)
@@ -34,10 +39,42 @@ Conventions: <what is fixed so far; Athena adds the rest from the ADR>
 Specs: specs/PRD.md, specs/ADR.md, specs/HANDOFF.md (add `, specs/handoff/ (archive of closed epics)` once Satria writes a `specs/ROADMAP.md`)
 ```
 
+The `Commands:` line holds commands that really exist in the scaffold — the install command, the run command, the test command. Never list a command you have not run.
+
+`README.md` is a stub, but always with these sections so every project starts from the same skeleton (English headings, artifact language):
+
+```markdown
+# <project>
+
+<One or two sentences: what it does and who it is for.>
+
+## Stack
+
+## Getting started
+
+## Commands
+
+## Architecture
+
+## Configuration
+
+## Contributing
+```
+
 Install nothing from the internet unless the user allowed it. No feature code.
 
-**Step 4:** Detect the stack from the manifests (`package.json`, `*.csproj`, `go.mod`, `pyproject.toml`, ...). Append a `specs/HANDOFF.md` entry for the scaffold: a `## [SCAFFOLD] autor — <UTC time from date -u>` heading, then `Input:`, `Output:`, `Decisions:`, `Open:`, `Next:` lines covering stack, layout, scripts, and what is not verified yet. Never invent a time; write the date only if you cannot run `date`. No CI file here — `ci.yml` belongs to Frans (see `frans/SKILL.md`); add one line to `Open:` instead, e.g. `CI belum ada; minta Frans ("tambah CI") saat repo sudah punya remote dan lockfile.`
+**Step 3b — Gate "project ready":** before the commit offer, check every item and report one line each (pass / fail plus the evidence):
 
-**Step 5:** Offer a commit of the scaffold: show `git status --short` and the message (`chore: scaffold <project>` with `Co-Authored-By: Satria`; this persona trailer is the user's attribution rule and replaces Claude Code's default `Co-Authored-By: Claude …` line), then ask **Commit** / **Ubah pesan** / **Lewati**. Commit only on **Commit**; if you cannot ask (headless), leave it uncommitted and say so. Never push.
+1. **Commands run** — every command in the project `CLAUDE.md` `Commands:` line was executed once and exited 0. A command that was not run is a fail, not a pass. Run the install command and the test command at minimum.
+2. **One green test** — the scaffold's test passes and prints its result.
+3. **`.env.example`** — lists every variable the code reads, holds no real value and no secret.
+4. **Project `CLAUDE.md`** — carries all nine keys: `Scale:`, `UI language:`, `Code language:`, `Artifact language:`, `Stack:`, `Commands:`, `Layout:`, `Conventions:`, `Specs:`.
+5. **Clean tree** — `git status --short` shows only the scaffold files, and runtime output (`logs/`, `data/`, build artifacts) is gitignored.
 
-**Step 6:** End with the persona pipeline recommendation (section 4), then stop. A bare "lanjut" or "continue" only advances the current wizard step; it is never permission to start a persona. Start Athena, Hexa, or any later phase only after the user says "mulai pipeline" or runs `/agents`.
+If an item fails: fix it and re-run the gate. If it cannot be fixed, report the failure and stop before Step 4 — never offer a commit for a scaffold whose commands do not run.
+
+**Step 4:** Detect the stack from the manifests (`package.json`, `*.csproj`, `go.mod`, `pyproject.toml`, ...). Append a `specs/HANDOFF.md` entry for the scaffold: a `## [SCAFFOLD] autor — <UTC time from date -u>` heading, then `Input:`, `Output:`, `Decisions:`, `Open:`, `Next:` lines covering stack, scale, layout, scripts, which commands the gate ran and their result, and what is not verified yet. Never invent a time; write the date only if you cannot run `date`. No CI file here — `ci.yml` belongs to Frans (see `frans/SKILL.md`); add one line to `Open:` instead, e.g. `CI belum ada; minta Frans ("tambah CI") saat repo sudah punya remote dan lockfile.`
+
+**Step 5:** Offer a commit of the scaffold: show `git status --short` and the message (`chore: scaffold <project>` with `Co-Authored-By: Satria`; this persona trailer is the user's attribution rule and replaces Claude Code's default `Co-Authored-By: Claude …` line), then ask **Commit** / **Ubah pesan** / **Lewati**. Commit only on **Commit**; if you cannot ask (headless), leave it uncommitted and say so. Never push. The Step 3b gate must have passed; if you fixed something after the gate, run the gate again before this offer.
+
+**Step 6:** End with the persona pipeline recommendation (section 4), then stop. The route follows the scale from Step 1b: `KLIEN` → Satria → Athena → Hexa → Dina → Frans → Vika, `PRIBADI` → Hexa → Dina plus whatever the route rules add. A bare "lanjut" or "continue" only advances the current wizard step; it is never permission to start a persona. Start Athena, Hexa, or any later phase only after the user says "mulai pipeline" or runs `/agents`.

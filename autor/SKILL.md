@@ -3,7 +3,7 @@ name: autor
 description: "Project intelligence: health scan, new-project wizard, roadmap progress, release cutting, and the 6-persona pipeline recommendation"
 when_to_use: "Use when starting a new project, analyzing existing codebase, cutting a release, or needing project intelligence. Run /autor scan for project health check, /autor new for fresh projects, /autor release to cut a version."
 metadata:
-  version: "3.14.3"
+  version: "3.15.0"
 ---
 
 # AUTOR - PROJECT INTELLIGENCE
@@ -136,9 +136,11 @@ The epic route is `/agents epic`: one epic per run (KLIEN: Athena → Hexa → D
 
 ### `/autor new` - New Project Wizard
 
-**Action:** Start the new-project workflow. **Read `~/.claude/skills/autor/new.md` and follow it** (steps 1-6: project type, PRD, scaffold, stack detection, commit offer, pipeline recommendation).
+**Action:** Start the new-project workflow. **Read `~/.claude/skills/autor/new.md` and follow it** (steps 1-6: project type, UI language and scale, PRD, scaffold with a project-ready gate, stack detection, commit offer, pipeline recommendation).
 
 **Hard stop:** after Satria writes the PRD (Step 2), end your turn with a summary and ask for approval; never run the scaffold or invoke `/athena` in that turn. A bare "lanjut" only advances the wizard step and never starts a persona.
+
+**Two questions decide the rest of the wizard:** the UI language and the scale (`PRIBADI` or `KLIEN`) in Step 1b. The scale fixes the route in Step 6, so ask it before the PRD; an unanswered scale defaults to `PRIBADI` and the summary must say so. The Step 3b gate ("project ready": every `Commands:` entry ran green, one green test, a secret-free `.env.example`, all nine `CLAUDE.md` keys, a clean tree) must pass before the commit offer in Step 5.
 
 
 ### `/autor status` - Quick Overview
