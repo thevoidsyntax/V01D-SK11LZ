@@ -13,6 +13,8 @@ PILL_RADIUS_PX = 999
 ICON_CARD_MIN = 3
 SHADOW_CEILING = 6
 BLANK_FRACTION = 0.5
+FONT_FAMILY_CEILING = 3
+LONG_LINE_CHARS = 88
 
 
 def _f(out, rid, title, detail):
@@ -92,6 +94,28 @@ def evaluate(m):
     for d in m.get("midDots") or []:
         _f(out, "T16", "meta string joined with middle dots",
            f"{d.get('tag', 'p')}: {str(d.get('text', ''))[:60]!r}")
+
+    families = m.get("fontFamilies") or []
+    if len(families) > FONT_FAMILY_CEILING:
+        _f(out, "T17", "more font families than the page allows",
+           f"{len(families)} families: {', '.join(str(f) for f in families[:6])}")
+
+    for s in m.get("smallText") or []:
+        _f(out, "T18", "running text too small",
+           f"{s.get('tag', 'p')} {s.get('fontSize')}px: {str(s.get('text', ''))[:40]!r}")
+
+    for t in m.get("tightLeading") or []:
+        _f(out, "T18", "paragraph leaded too tight",
+           f"{t.get('tag', 'p')} line-height {t.get('ratio')}: {str(t.get('text', ''))[:40]!r}")
+
+    for ln in m.get("longLines") or []:
+        if ln.get("perLine", 0) >= LONG_LINE_CHARS:
+            _f(out, "T19", "line of prose too long to read",
+               f"{ln.get('tag', 'p')} about {ln.get('perLine')} characters per line")
+
+    for e in m.get("edgeText") or []:
+        _f(out, "T20", "text touching the viewport edge",
+           f"{e.get('tag', 'p')} {e.get('gap')}px from the edge: {str(e.get('text', ''))[:40]!r}")
 
     return out
 
