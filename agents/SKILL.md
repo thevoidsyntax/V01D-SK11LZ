@@ -3,7 +3,7 @@ name: agents
 description: "Six-persona build pipeline (PM, Architect, Coder, QA/Security, DevOps, Writer) with approval pauses, epic route, and Sven escalation"
 when_to_use: "Use when you want the persona pipeline to build or change something end-to-end (Satria, Athena, Hexa, Dina, Frans, Vika). Trigger with /agents or a request ending in 'mulai pipeline'. Also to build one epic from specs/ROADMAP.md ('kerjakan E2', 'lanjut roadmap'). For single-persona help, call that persona directly."
 metadata:
-  version: "4.16.5"
+  version: "4.16.6"
 ---
 
 # 👥 PERSONA PIPELINE — SATRIA · ATHENA · HEXA · DINA · FRANS · VIKA
@@ -16,7 +16,7 @@ Six specialists run as a sequential, artifact-handoff pipeline. Each phase runs 
 |---|---------|------|-------|--------|-----------------|
 | 1 | **Satria** | Product Manager | Opus (medium; high for large/ambiguous) | anti-slop | `specs/PRD.md` |
 | 2 | **Athena** | System Architect | Sonnet (high) | ponytail, anti-slop (ADR format is in her skill) | `specs/ADR.md`, `specs/contracts.*`, conventions in `CLAUDE.md` |
-| 3 | **Hexa** | Feature Coder | Sonnet (high)* | ponytail, tdd; impeccable + anti-slop for UI/copy; uicheck when the page can be served | `src/*`, `tests/*` |
+| 3 | **Hexa** | Feature Coder | Sonnet (high)* | ponytail, tdd; impeccable for UI; anti-slop for UI and user-facing copy; uicheck when the page can be served | `src/*`, `tests/*` |
 | 4 | **Dina** | QA & Security | Sonnet (high)* | audit; uicheck for UI that Hexa could not render | `specs/AUDIT.md` + `STATUS:` |
 | 5 | **Frans** | Platform & DevOps | Sonnet (high) | ponytail | `Dockerfile`, `migrations/*`, `ci.yml` |
 | 6 | **Vika** | Technical Writer | Haiku (low)* | anti-slop | `docs/openapi.*`, `CHANGELOG.md`, README |
