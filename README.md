@@ -98,6 +98,8 @@ Tiga prinsip yang menutup kebiasaan bawaan model, diturunkan dari [andrej-karpat
 - **Surgical changes** — hanya ubah yang diminta; jangan perbaiki kode sebelahnya, jangan refactor yang tidak rusak, ikut style yang ada (`/ponytail`).
 - **Goal-driven** — sukses = terverifikasi; tulis langkah lalu cek dengan command (`/tdd`, gate pipeline).
 
+Dua ide lain diadaptasi dari repo luar dan ditulis ulang: wawancara satu pertanyaan per giliran di `/satria` (`grilling`, [mattpocock/skills](https://github.com/mattpocock/skills), MIT) dan daftar tell UI di `/impeccable` (`taste-skill`, [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill), MIT).
+
 `global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.8) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
 
 ## Hooks user-level

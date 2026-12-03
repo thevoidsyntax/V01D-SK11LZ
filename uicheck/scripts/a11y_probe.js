@@ -31,6 +31,74 @@
     };
   },
 
+  parse(c) {
+    const m = /rgba?\(([^)]+)\)/.exec(c);
+    if (!m) return null;
+    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    if (p.length < 3 || p.some(Number.isNaN)) return null;
+    return { rgb: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 };
+  },
+
+  // The opaque colour behind an element, or null when it cannot be measured
+  // (gradient or image, partial transparency, opacity). Never guessed.
+  background(el) {
+    for (let n = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.backgroundImage !== 'none' || parseFloat(cs.opacity) < 1) return null;
+      const c = this.parse(cs.backgroundColor);
+      if (!c) return null;
+      if (c.a === 1) return c.rgb;
+      if (c.a > 0) return null;
+    }
+    return [255, 255, 255];
+  },
+
+  contrast(all) {
+    const SKIP = /^(SCRIPT|STYLE|NOSCRIPT|OPTION)$/;
+    const texts = all.filter(el => !SKIP.test(el.tagName) && this.visible(el)
+      && el.getBoundingClientRect().width > 1 && !el.closest('[disabled],[aria-disabled="true"]')
+      && [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
+    const seen = new Set();
+    const samples = [];
+    let skipped = 0;
+    for (const el of texts) {
+      const cs = getComputedStyle(el);
+      const fg = this.parse(cs.color);
+      const bg = fg && this.background(el);
+      if (!fg || fg.a < 1 || !bg) { skipped++; continue; }
+      const size = parseFloat(cs.fontSize);
+      const weight = parseInt(cs.fontWeight, 10) || 400;
+      const key = [fg.rgb, bg, size, weight].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      samples.push({ tag: el.tagName.toLowerCase(), text: this.label(el), fg: fg.rgb, bg, size, weight });
+    }
+    return { textSamples: samples.slice(0, 200), contrastSkipped: skipped };
+  },
+
+  // WCAG 2.5.8: an undersized target passes when a 24px circle centred on it
+  // touches no other target and no other undersized target's circle.
+  smallTargets() {
+    const TARGET = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],summary';
+    const els = [...document.querySelectorAll(TARGET)].filter(el => this.visible(el) && !el.disabled).slice(0, 300);
+    const rects = els.map(el => el.getBoundingClientRect());
+    const inline = el => el.tagName === 'A' && getComputedStyle(el).display === 'inline'
+      && [...el.parentElement.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    const centre = r => [r.left + r.width / 2, r.top + r.height / 2];
+    const near = (c, o) => Math.hypot(Math.max(o.left - c[0], 0, c[0] - o.right), Math.max(o.top - c[1], 0, c[1] - o.bottom)) < 12;
+    const under = rects.map(r => r.width < 24 || r.height < 24);
+    const out = [];
+    els.forEach((el, i) => {
+      if (!under[i] || inline(el)) return;
+      const c = centre(rects[i]);
+      const crowded = rects.some((o, j) => j !== i && (near(c, o)
+        || (under[j] && Math.hypot(c[0] - centre(o)[0], c[1] - centre(o)[1]) < 24)));
+      if (crowded) out.push({ tag: el.tagName.toLowerCase(), text: this.label(el),
+        w: Math.round(rects[i].width), h: Math.round(rects[i].height) });
+    });
+    return out.slice(0, 12);
+  },
+
   scan() {
     const meta = document.querySelector('meta[name="viewport"]');
     const all = [...document.querySelectorAll('body *')];
@@ -54,6 +122,8 @@
       focusable: focusable.length,
       positiveTabindex,
       clickNotFocusable: clickNotFocusable.slice(0, 12),
+      ...this.contrast(all),
+      smallTargets: this.smallTargets(),
     };
   },
 

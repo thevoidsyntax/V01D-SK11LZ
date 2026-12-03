@@ -40,7 +40,7 @@ Stack: <language + version, framework, database>
 Commands: <install>, <run>, <test>, <lint if any>
 Layout: <top folders and what lives where>
 Conventions: <what is fixed so far; Athena adds the rest from the ADR>
-Specs: specs/PRD.md, specs/ADR.md, specs/HANDOFF.md (add `, specs/handoff/ (archive of closed epics)` once Satria writes a `specs/ROADMAP.md`)
+Specs: specs/PRD.md, specs/ADR.md, specs/HANDOFF.md (add `, specs/handoff/ (archive of closed epics)` once Satria writes a `specs/ROADMAP.md`, and `, specs/DESIGN.md` once `/impeccable` writes it)
 ```
 
 The `Commands:` line holds commands that really exist in the scaffold — the install command, the run command, the test command. Never list a command you have not run.
