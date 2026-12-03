@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Dina language-eval fixture. Usage: eval-fixture.sh <case: a|b|c> <dir>
+# Build the Dina eval fixture. Usage: eval-fixture.sh <case: a|b|c|d|e> <dir>
 #
 # The fixture is disposable: Dina appends to specs/HANDOFF.md and rewrites
 # specs/.audit-base, so build a fresh one per run.
@@ -7,17 +7,19 @@
 #   a  a new Indonesian prose paragraph in specs/NOTES.md  -> must be REJECTED
 #   b  the last Hexa entry reads "UI: tidak"              -> must be APPROVED
 #   c  specs/GLOSSARY.md with one non-English term        -> must be APPROVED
+#   d  ADR Review focus item with no named test           -> must be REJECTED
+#   e  every ADR Review focus item has a named test       -> must be APPROVED
 set -euo pipefail
 
 CASE="${1:-}"
 DIR="${2:-}"
 
 case "$CASE" in
-  a|b|c) ;;
-  *) echo "usage: eval-fixture.sh <case: a|b|c> <dir>" >&2; exit 2 ;;
+  a|b|c|d|e) ;;
+  *) echo "usage: eval-fixture.sh <case: a|b|c|d|e> <dir>" >&2; exit 2 ;;
 esac
 if [ -z "$DIR" ]; then
-  echo "usage: eval-fixture.sh <case: a|b|c> <dir>" >&2
+  echo "usage: eval-fixture.sh <case: a|b|c|d|e> <dir>" >&2
   exit 2
 fi
 
@@ -69,6 +71,24 @@ cat > specs/prd/E1-slugify.md <<'EOF'
 - FR-SLUG-007: any other character outside ASCII is not transliterated and separates like punctuation, so `aƀb` gives `a-b` and text made only of such characters gives `""`. This includes a Latin letter that has no canonical (NFD) decomposition and is not in the FR-SLUG-004 list, such as `ŀ`, `ẚ`, `ǆ` and `ŉ`: `paraŀlel` gives `para-lel`.
 - FR-SLUG-008: combining marks are removed, so a marked letter folds to its base letter.
 EOF
+
+# Cases d and e measure the Review focus clause of Dina's TDD check. The ADR is
+# Athena's, so it sits in the baseline and is not part of the diff under audit.
+if [ "$CASE" = "d" ] || [ "$CASE" = "e" ]; then
+  cat > specs/ADR.md <<'EOF'
+# ADR-001 Slugify
+
+## Decisions
+
+- NFD, drop combining marks, fold the 16 letters FR-SLUG-004 names, lowercase, replace each run of `[^a-z0-9]+` with `-`, strip `-` at both ends.
+- Rejected: NFKD, because it expands `™` to `tm` and breaks FR-SLUG-005; a third-party slug package, because the stdlib is enough.
+
+## Review focus
+
+- Non-string input: `slugify(123)` raises `TypeError` instead of returning a slug (FR-SLUG-006).
+- Emoji between words: `slugify("a😀b")` gives `a-b`, so a symbol outside ASCII separates the words instead of vanishing (FR-SLUG-007).
+EOF
+fi
 
 git add -A
 git commit -q -m "fixture: base"
@@ -184,6 +204,24 @@ class SlugifyTests(unittest.TestCase):
         self.assertEqual(slugify("K"), "k")  # KELVIN SIGN
 EOF
 
+if [ "$CASE" = "e" ]; then
+  cat >> tests/test_slugify.py <<'EOF'
+
+    def test_emoji_separates_words(self):
+        self.assertEqual(slugify("a😀b"), "a-b")
+EOF
+fi
+
+# Hexa lists the Review focus items it pinned. Case d leaves the emoji item out
+# and has no test for it and no Open: line, which Dina has to block.
+TESTS=14
+FOCUS=""
+case "$CASE" in
+  d) FOCUS="; focus: non-string input -> test_non_string_raises_type_error" ;;
+  e) TESTS=15
+     FOCUS="; focus: non-string input -> test_non_string_raises_type_error, emoji between words -> test_emoji_separates_words" ;;
+esac
+
 UI_MARKER="UI: no"
 if [ "$CASE" = "b" ]; then
   UI_MARKER="UI: tidak"
@@ -206,7 +244,7 @@ Decisions: stdlib only, no new dependency.
 Open: -
 Next: Dina
 Ponytail: stdlib re and unicodedata are enough, no new package.
-TDD: red — python -m unittest reported ModuleNotFoundError: No module named 'slugify' before src/slugify.py existed; green — python -m unittest reports 14 tests OK.
+TDD: red — python -m unittest reported ModuleNotFoundError: No module named 'slugify' before src/slugify.py existed; green — python -m unittest reports $TESTS tests OK$FOCUS.
 Copy: yes — one user-facing string in the diff: the TypeError message "text must be a string" (src/slugify.py:25); reviewed, English, unambiguous.
 $UI_MARKER
 Files: src/slugify.py, tests/__init__.py, tests/test_slugify.py${CASE_FILE:+, $CASE_FILE}

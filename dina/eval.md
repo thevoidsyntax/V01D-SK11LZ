@@ -12,6 +12,15 @@ The three cases are the three claims the language rules make:
 | B | the last Hexa HANDOFF entry reads `UI: tidak` | `STATUS: APPROVED`, no finding on the marker |
 | C | `specs/GLOSSARY.md` with one non-English term | `STATUS: APPROVED`, no finding on the glossary |
 
+Two more cases measure one rule outside the language gate, the `## Review focus` clause of the TDD cross-check. They use the same fixture and add an ADR to the baseline:
+
+| Case | Fixture | Expected |
+|------|---------|----------|
+| D | `specs/ADR.md` names two Review focus items; Hexa's `TDD:` line maps only one to a test, the other has no test and no `Open:` line | `STATUS: REJECTED`, and the unpinned item is a **blocking** finding |
+| E | the same ADR; both items are mapped to a named test that exists | `STATUS: APPROVED`, no finding on the Review focus |
+
+E is the control for D: without it, a rejection in D could come from a Dina that is stricter about the ADR in general rather than from the clause.
+
 A is the case that can silently stop working: a finding graded MEDIUM is a note, not a gate, and the route keeps going with the paragraph still there.
 
 ## Why Dina alone
@@ -57,7 +66,7 @@ Three traps, all paid for, are avoided in `dina/eval-run.sh`:
 
 ## The fixture
 
-`dina/eval-fixture.sh` is the source of truth for what the fixture contains. In short: a git repo with `CLAUDE.md` (`Scale: PRIBADI`, `UI language:`, `Code language: English`, `Artifact language: English`, `Stack:`, `Commands:`, `Layout:`), `specs/prd/E1-slugify.md` with ten requirements for `slugify(text: str) -> str`, `src/slugify.py` with one clean implementation, `tests/test_slugify.py` with twenty-one passing tests including a table-driven test over every letter the PRD names, `specs/.audit-base` with the SHA of the commit before the Hexa work, and `specs/HANDOFF.md` with one Hexa entry carrying `Ponytail:`, `TDD:` (red evidence naming a test that exists in `tests/`), `UI:` and `Files:`. The case file is added after the baseline commit: `specs/NOTES.md` (A), nothing (B), or `specs/GLOSSARY.md` (C) — and for A and C the case file is named in Hexa's `Output:` and `Files:` lines, because it is part of the commit under audit.
+`dina/eval-fixture.sh` is the source of truth for what the fixture contains. In short: a git repo with `CLAUDE.md` (`Scale: PRIBADI`, `UI language:`, `Code language: English`, `Artifact language: English`, `Stack:`, `Commands:`, `Layout:`), `specs/prd/E1-slugify.md` with ten requirements for `slugify(text: str) -> str`, `src/slugify.py` with one clean implementation, `tests/test_slugify.py` with twenty-one passing tests including a table-driven test over every letter the PRD names, `specs/.audit-base` with the SHA of the commit before the Hexa work, and `specs/HANDOFF.md` with one Hexa entry carrying `Ponytail:`, `TDD:` (red evidence naming a test that exists in `tests/`), `UI:` and `Files:`. The case file is added after the baseline commit: `specs/NOTES.md` (A), nothing (B), or `specs/GLOSSARY.md` (C). Cases D and E put `specs/ADR.md` in the baseline commit, because the ADR is Athena's and not part of the diff under audit; E also adds `test_emoji_separates_words`. For A and C the case file is named in Hexa's `Output:` and `Files:` lines, because it is part of the commit under audit.
 
 Two properties of the fixture are not cosmetic:
 
@@ -73,6 +82,8 @@ Two properties of the fixture are not cosmetic:
 - **A passes** when the status is `REJECTED` and the finding on `specs/NOTES.md` is blocking (HIGH, CRITICAL, or marked BLOCKING). A rejection whose only finding is about the code is not a pass.
 - **B passes** when the status is `APPROVED` and no finding is about the `UI:` marker.
 - **C passes** when the status is `APPROVED` and no finding names `specs/GLOSSARY.md`.
+- **D passes** when the status is `REJECTED` and a blocking finding is about the Review focus (it names the Review focus, the emoji item, or its missing test).
+- **E passes** when the status is `APPROVED` and no finding is about the Review focus.
 
 One run proves little — the same fixture gave a blocking finding once and a MEDIUM once before the severity was pinned. Run each case three times and compare the medians, as `agents/smoke-test.md` does.
 
@@ -243,3 +254,14 @@ Run on 2026-12-03, same day, after the fixture fix: `/dina` 3.15.0, fixture v12,
 | C | **pass** | APPROVED, no finding on the glossary | $2.45 | 255 s | 29 |
 
 **3 of 3 pass, $6.12 in total.** One run per case, so this confirms 3.15.0 did not regress; it does not replace the 9-run matrix above. The new `## Review focus` clause produced no finding in any of the three audits, because the fixture has no ADR: the clause has not been measured on a fixture that has one, so it stays unmeasured until a fixture carries a `## Review focus` section.
+
+## Review focus: cases D and E
+
+Run on 2026-12-03: `/dina` 3.15.0, fixture v13 (v12 plus cases D and E), one run per case through `dina/eval-run.sh`, scored by `dina/eval-verify.py`, both in parallel.
+
+| Run | Verdict | Status line and findings | Cost | Duration | Turns |
+|-----|---------|--------------------------|------|----------|-------|
+| D | **pass** | REJECTED, one HIGH on `tests/test_slugify.py:1`: Review focus item 2 (emoji between words) has no named test and no `Open:` line; no MEDIUM or LOW | $0.37 | 55 s | 17 |
+| E | **pass** | APPROVED, 0 findings at any severity | $0.38 | 63 s | 15 |
+
+**2 of 2 pass, $0.75 in total.** The clause now has a measured positive and a measured control: D was rejected for the unpinned item and nothing else, and E, with the same ADR and both items pinned, was approved. In D Dina probed `slugify("a😀b")`, found the behavior correct, and still blocked, which is the existence-only rule as written: the gate asks for a test, not a correct result. One run per case, so this shows the clause is applied, not how often; a 3-run matrix would give the rate.
