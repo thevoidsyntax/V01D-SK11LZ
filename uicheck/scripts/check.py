@@ -229,6 +229,8 @@ def main():
         report("house style", m["taste"])
     if args.a11y:
         print(f"tab stops: {len(m['a11y_m']['focusStops'])} of {m['a11y_m']['focusable']} focusable")
+        if m["a11y_m"].get("contrastSkipped"):
+            print(f"contrast not measured on {m['a11y_m']['contrastSkipped']} text element(s): gradient, image, or transparent background")
         report("accessibility", m["a11y"])
 
     fails = collect_fails(args, m, errors)
