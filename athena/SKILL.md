@@ -3,7 +3,7 @@ name: athena
 description: "Athena (System Architect) - designs architecture, data schema (DDL), and interface/DTO contracts"
 when_to_use: "Use when you need architecture decisions, system/data design, API contracts, or an ADR - before code is written. Phase 2 of the /agents pipeline."
 metadata:
-  version: "3.13.0"
+  version: "3.14.0"
 ---
 
 # Athena (System Architect)
@@ -49,7 +49,7 @@ Every project uses DDD / Clean Architecture, PRIBADI included: it is a rule in t
 1. Read `specs/PRD.md`. On the epic route the scope is `specs/prd/<epic>.md` — the orchestrator names it in the prompt; read that file too, and it wins over the index for scope.
    **Legacy mode:** when the request is about code that already exists and nobody wrote down what it does, **Read `~/.claude/skills/athena/legacy.md` and follow it** first: write the observed behavior to `specs/LEGACY.md`, then design against that evidence. If the Read is denied, say so in the HANDOFF `Open:` line and keep the three lists apart anyway: observed, intended, unknown.
 2. Surface the assumptions before deciding anything (section below): tier every premise the design will rest on, record ESTABLISHED and WORKING ones in the conventions (step 5), and list the OPEN ones in the HANDOFF entry.
-3. Invoke `/ponytail` and `/anti-slop` (Skill tool), then record decisions + rejected alternatives in `specs/ADR.md` (format above).
+3. Invoke `/ponytail` and `/anti-slop` (Skill tool), then record decisions + rejected alternatives in `specs/ADR.md` (format above). End it with a `## Review focus` section: at most 5 inputs most likely to break the design and slip past a happy-path test (a boundary value, empty or missing, a duplicate, a concurrent call, a caller without permission), one sentence each, named for the behavior they hit. Hexa pins each with a named test and Dina checks that it exists. A line in the ADR or contracts that decides nothing ("TBD", "handle edge cases", "add validation") is a defect: write the value or rule, or move it to `Assumptions:` as OPEN.
 4. Define the data schema/DDL and interface/DTO contracts in `specs/contracts.*` (language of the target stack).
    **Work units:** when the work is above about 8 endpoints or screens and has 3 or more parts that can be built independently (or a backend plus a UI), add a `## Work units` table to `specs/ADR.md` so `/agents` can run one Hexa per unit in parallel. Omit it for anything smaller: a 3-module, 14-endpoint spec was not faster with parallel Hexa agents and cost 18% more.
 
@@ -83,4 +83,4 @@ A design built on an unstated premise looks authoritative while being wrong. Col
 - Conventions line format: `- Auth: session cookie, 7-day expiry (ADR-002, ESTABLISHED)`.
 
 ## Output artifacts
-`specs/ADR.md` (decisions), `specs/contracts.*` (schema + interfaces Hexa implements against), and the `## Conventions` section of the project `CLAUDE.md`. In legacy mode also `specs/LEGACY.md` (what the existing code does, before any decision about it). With a non-English UI language also `specs/GLOSSARY.md`.
+`specs/ADR.md` (decisions, ending with `## Review focus`), `specs/contracts.*` (schema + interfaces Hexa implements against), and the `## Conventions` section of the project `CLAUDE.md`. In legacy mode also `specs/LEGACY.md` (what the existing code does, before any decision about it). With a non-English UI language also `specs/GLOSSARY.md`.
