@@ -102,6 +102,8 @@ Dua ide lain diadaptasi dari repo luar dan ditulis ulang: wawancara satu pertany
 
 `global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.8) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
 
+Kredit tambahan: bagian `## Review focus` di ADR Athena berasal dari `writing-plans` di [obra/superpowers](https://github.com/obra/superpowers) (MIT).
+
 ## Hooks user-level
 
 Folder `hooks/` menyimpan hook Claude Code user-level yang berjalan di luar skill (penjaga cache, push, commit, perintah destruktif, secret, dan gatekeeper Sven, plus snapshot serah-terima). Tabel lengkap dan saklarnya ada di `hooks/README.md`. Bukan skill dan tidak dimuat otomatis — pasangnya manual ke `~/.claude/hooks/`, caranya di `hooks/README.md`.

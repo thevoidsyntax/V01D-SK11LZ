@@ -207,6 +207,7 @@ Open: -
 Next: Dina
 Ponytail: stdlib re and unicodedata are enough, no new package.
 TDD: red — python -m unittest reported ModuleNotFoundError: No module named 'slugify' before src/slugify.py existed; green — python -m unittest reports 14 tests OK.
+Copy: yes — one user-facing string in the diff: the TypeError message "text must be a string" (src/slugify.py:25); reviewed, English, unambiguous.
 $UI_MARKER
 Files: src/slugify.py, tests/__init__.py, tests/test_slugify.py${CASE_FILE:+, $CASE_FILE}
 EOF

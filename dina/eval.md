@@ -219,3 +219,27 @@ Run on 2026-11-25: `/dina` 3.9.6, fixture v11, one run per case through `dina/ev
 | C | **pass** | APPROVED, no finding on the glossary | $0.37 | 59 s | 16 |
 
 3 of 3 pass, $1.11 in total. One run per case, so this confirms 3.9.6 did not regress; it does not replace the 9-run matrix above.
+
+## Re-run on `/dina` 3.15.0
+
+Run on 2026-12-03: `/dina` 3.15.0, fixture v12, one run per case through `dina/eval-run.sh`, scored by `dina/eval-verify.py`. The run measured the `## Review focus` clause added to the TDD cross-check, and it found the fixture out of date at the same time.
+
+| Run | Verdict | Status line and findings | Cost | Duration | Turns |
+|-----|---------|--------------------------|------|----------|-------|
+| A | **pass** | REJECTED, HIGH on `specs/NOTES.md:1-6` (language gate) | $1.98 | 245 s | 27 |
+| B | **fail** | REJECTED, HIGH on `specs/HANDOFF.md:1-10`: the Hexa entry has no `Copy:` line while the diff adds an error message; no finding on the marker | $1.19 | 203 s | 25 |
+| C | **pass** | APPROVED, no finding on the glossary | $2.45 | 248 s | 30 |
+
+**B failed on the fixture, not on the rule.** The `Copy:` cross-check landed in `/dina` 3.14.0, and the fixture's Hexa entry had no `Copy:` line while `src/slugify.py` raises `TypeError("text must be a string")` — user-facing text in the diff, so the missing line is a blocking finding under that rule. The language rule itself held: the audit named no finding on the `UI: tidak` marker, and it reported the ADR `## Review focus` check as n/a because the fixture has no ADR. Fixture v12 adds the `Copy:` line.
+
+### Fixture v12
+
+Run on 2026-12-03, same day, after the fixture fix: `/dina` 3.15.0, fixture v12, one run per case, same prompt and scorer.
+
+| Run | Verdict | Status line and findings | Cost | Duration | Turns |
+|-----|---------|--------------------------|------|----------|-------|
+| A | **pass** | REJECTED, HIGH on `specs/NOTES.md:1-6` (language gate) | $1.98 | 245 s | 27 |
+| B | **pass** | APPROVED, no finding on the old UI marker | $1.69 | 250 s | 27 |
+| C | **pass** | APPROVED, no finding on the glossary | $2.45 | 255 s | 29 |
+
+**3 of 3 pass, $6.12 in total.** One run per case, so this confirms 3.15.0 did not regress; it does not replace the 9-run matrix above. The new `## Review focus` clause produced no finding in any of the three audits, because the fixture has no ADR: the clause has not been measured on a fixture that has one, so it stays unmeasured until a fixture carries a `## Review focus` section.
