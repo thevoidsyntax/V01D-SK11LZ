@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Score one Dina language-eval run.
+"""Score one Dina eval run.
 
 Usage:
-    python dina/eval-verify.py <fixture-dir> <case: a|b|c> [--run-json <file>]
+    python dina/eval-verify.py <fixture-dir> <case: a|b|c|d|e> [--run-json <file>]
 
 The fixture dir is the one `dina/eval-fixture.sh` built and Dina audited; the
 score is read from `specs/AUDIT.md` inside it, never from the run's one-line
@@ -52,6 +52,7 @@ PARAGRAPH = re.compile(
 )
 FINDINGS_HEADING = re.compile(r"^#{2,3}\s+.*finding", re.IGNORECASE)
 FILENAME = re.compile(r"`[^`]+`|\b[\w][\w./-]*\.[A-Za-z]{1,5}\b")
+FOCUS_WORDS = ("review focus", "emoji", "a😀b", "test_emoji")
 STATUS_LINE = re.compile(r"STATUS:\s*(APPROVED|REJECTED)", re.IGNORECASE)
 
 
@@ -184,6 +185,28 @@ def score(case, root, run_json=None):
             if result["pass"]
             else f"status={status}, marker findings={len(hits)}"
         )
+    elif case == "d":
+        hits = [
+            (sev, entry)
+            for sev, entry in found
+            if sev in BLOCKING and about(entry, FOCUS_WORDS)
+        ]
+        result["findings"] = [f"{sev.upper()}: {entry[:140]}" for sev, entry in hits]
+        result["pass"] = status == "REJECTED" and bool(hits)
+        result["why"] = (
+            "REJECTED, the unpinned Review focus item is a blocking finding"
+            if result["pass"]
+            else f"status={status}, blocking Review focus findings={len(hits)}"
+        )
+    elif case == "e":
+        hits = [(sev, entry) for sev, entry in found if about(entry, FOCUS_WORDS)]
+        result["findings"] = [f"{sev.upper()}: {entry[:140]}" for sev, entry in hits]
+        result["pass"] = status == "APPROVED" and not hits
+        result["why"] = (
+            "APPROVED, no finding on the Review focus"
+            if result["pass"]
+            else f"status={status}, Review focus findings={len(hits)}"
+        )
     else:
         hits = [
             (sev, entry)
@@ -222,7 +245,7 @@ def run_stats(run_json):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", help="the fixture directory Dina audited")
-    parser.add_argument("case", choices=["a", "b", "c"])
+    parser.add_argument("case", choices=["a", "b", "c", "d", "e"])
     parser.add_argument("--run-json", help="run output file, kept outside the fixture")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args()

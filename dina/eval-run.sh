@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the Dina language eval once, end to end. Usage: eval-run.sh <case: a|b|c> <work-dir> [budget-usd]
+# Run one Dina eval case once, end to end. Usage: eval-run.sh <case: a|b|c|d|e> <work-dir> [budget-usd]
 #
 #   work-dir   a scratch directory that does not exist yet; the fixture is
 #              built in <work-dir>/fixture and the run output is written to
@@ -23,11 +23,11 @@ WORK="${2:-}"
 BUDGET="${3:-5}"
 
 case "$CASE" in
-  a|b|c) ;;
-  *) echo "usage: eval-run.sh <case: a|b|c> <work-dir> [budget-usd]" >&2; exit 2 ;;
+  a|b|c|d|e) ;;
+  *) echo "usage: eval-run.sh <case: a|b|c|d|e> <work-dir> [budget-usd]" >&2; exit 2 ;;
 esac
 if [ -z "$WORK" ]; then
-  echo "usage: eval-run.sh <case: a|b|c> <work-dir> [budget-usd]" >&2
+  echo "usage: eval-run.sh <case: a|b|c|d|e> <work-dir> [budget-usd]" >&2
   exit 2
 fi
 
