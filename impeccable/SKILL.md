@@ -3,7 +3,7 @@ name: impeccable
 description: "UI that does not look AI-generated: design decisions from the product brief, banned AI-template tells, a pass/fail checklist, and house style measured in a real browser"
 when_to_use: "Use when building or changing any UI: web app, website, landing page, dashboard, or component. Hexa runs its checklist before handing off."
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # Impeccable: UI that does not look AI-generated
@@ -14,11 +14,23 @@ Left to its defaults, a model builds the same UI every time: Inter, a purple-to-
 
 - Read the **Product feel** section of `specs/PRD.md`: audience, tone, 2–3 real reference products, and what to avoid.
 - If it is missing, ask for it. Do not fill the gap with defaults.
-- Read the project's existing tokens, CSS, and components. Extend them; never start a second design system next to the first.
+- Read `specs/DESIGN.md` first when it exists: it holds the design decisions of earlier epics and sessions. Then read the project's existing tokens, CSS, and components. Extend them; never start a second design system next to the first.
 
 ## 2. Decide before coding
 
-Write these decisions into your `specs/HANDOFF.md` entry under `Decisions:`.
+Write these decisions to `specs/DESIGN.md` (create it if missing; update it in place, do not append) and name what changed under `Decisions:` in your `specs/HANDOFF.md` entry. HANDOFF is archived when an epic closes; `specs/DESIGN.md` is what the next epic reads. Keep it to 20 lines:
+
+```text
+Direction: <id from directions.json, or the PRD's reference products>
+Type: <family, scale, one-line reason>
+Color: <neutrals + one accent; path of the token file, not the values>
+Density / Shape / Motion: <one line each>
+Bold move: <the one memorable element>
+Waived: <Bn and the PRD reason, or ->
+Exceptions: <page: what differs and why, or ->
+```
+
+The token file in the code stays the only place values live; `specs/DESIGN.md` names it.
 
 Pick the direction before the type. `impeccable/library/directions.json` holds 20 art directions and the palettes that go with them. Read it, choose one id, and write it in the decisions. The PRD wins: when it names reference products, follow those and skip the library.
 
@@ -40,7 +52,7 @@ Each one is a checklist item. Using one is a fail unless the Product feel asks f
 | # | Tell |
 |---|------|
 | B1 | Default font (Inter, Geist, Roboto, system-ui) picked without a stated reason |
-| B2 | Purple-to-blue or rainbow gradients, gradient text in headings |
+| B2 | Purple-to-blue or rainbow gradients, gradient text in headings; violet or lavender as the flat accent |
 | B3 | Glassmorphism hero: `backdrop-blur` panels over a gradient blob |
 | B4 | The three-feature-cards-with-icons grid, or any card grid used as a page skeleton |
 | B5 | Emoji as bullets, headings, or button icons |
@@ -51,7 +63,7 @@ Each one is a checklist item. Using one is a fail unless the Product feel asks f
 | B10 | One icon set sprinkled on every heading and list item |
 | B11 | Neon-on-black dark mode used as the only theme |
 | B12 | Cards nested inside cards |
-| B13 | Stock hero illustration or abstract 3D shapes that say nothing about the product |
+| B13 | Stock hero illustration or abstract 3D shapes that say nothing about the product; a stock photo passed off as the client's own; a product page that never shows the product |
 | B14 | Pricing table, FAQ, or testimonial section the PRD never asked for |
 | B15 | An eyebrow or kicker: a small tracked uppercase label sitting above a heading |
 | B16 | A pill badge above the headline ("New", "Beta", "Introducing") |
@@ -63,7 +75,7 @@ Each one is a checklist item. Using one is a fail unless the Product feel asks f
 | B22 | Meta strings joined with middle dots (`A · B · C`) or labels built as `WORD — fragment` |
 | B23 | Tinted near-black (`#0B0B0B`, `#111`) standing in for black, or black with a single acid-green or vermilion accent |
 | B24 | The default hero: a big number with a small label, supporting stats, and a gradient accent |
-| B25 | Fade-and-slide-up on every section and a hover lift on every card, instead of one orchestrated moment |
+| B25 | Fade-and-slide-up on every section and a hover lift on every card, instead of one orchestrated moment; parallax on text, scroll-jacking, tilt, or a carousel nobody asked for |
 
 ### 3b. Page or app screen
 
@@ -86,11 +98,11 @@ A product site that shows its app is a page; the interface fragments inside it f
 | # | Requirement |
 |---|-------------|
 | R1 | Copy is specific to the product and follows `/anti-slop`: what it does, for whom, in plain words |
-| R2 | Sample data looks like the real domain (real product names, local currency and formats) |
+| R2 | Sample data looks like the real domain (real product names, local currency and formats); sample emails and phone numbers use reserved domains (`.example`) and fictional ranges, never a real person's address |
 | R3 | Empty, loading, and error states are designed, plus long text and the zero/one/many cases |
 | R4 | Works at 360 px wide with no horizontal scroll |
 | R5 | Visible focus, labelled inputs, full keyboard path for the main task — measured with `/uicheck --a11y`, not claimed |
-| R6 | Color and type values come from the tokens decided in section 2, not ad-hoc hex values or sizes |
+| R6 | Color and type values come from the token file named in `specs/DESIGN.md`, not ad-hoc hex values or sizes |
 | R7 | None of the accessibility patterns below appear in the code |
 
 Grep for these before handing off. Each one breaks a WCAG 2.2 A/AA criterion or a task a keyboard or screen-reader user cannot finish:
@@ -120,7 +132,7 @@ Markup review proves intent, not behaviour. R4, R5, and anything about the page 
 python ~/.claude/skills/uicheck/scripts/check.py <url> --width 360 --shot 360.png
 ```
 
-Read the screenshot with the Read tool — the picture is the evidence, not the HTML source. It reports horizontal overflow, the elements causing it, console errors, inputs without a label, and images without `alt`.
+Read the screenshot with the Read tool — the picture is the evidence, not the HTML source. For a page (not an app screen), take a second shot at desktop width and read it too: `--width 1280 --shot 1280.png`. A layout that holds at 360 can still break at 1280. It reports horizontal overflow, the elements causing it, console errors, inputs without a label, and images without `alt`.
 
 Add `--taste` to the same run to measure house style: type scale, headline length, eyebrow labels, hairline rules, gradients, monospace outside code, icon-card rows, nested cards, emoji, index numbering, shadows at rest, blank stretches.
 
@@ -130,7 +142,7 @@ python ~/.claude/skills/uicheck/scripts/check.py <url> --width 360 --taste
 
 Those findings are warnings, not a style police force. A finding the PRD asks for by name is waived, the same way a banned tell is waived. Use `--taste-strict` only when the PRD forbids every one of them.
 
-Add `--a11y` when the page has anything to click or type into. It walks the page with Tab and reports A1 zoom locked, A2 positive tabindex, A3 click targets the keyboard cannot reach, A4 focus with no visible indicator, A5 focus hidden behind a sticky bar, A6 Tab reaching nothing. R5 passes only on an `--a11y` run with no A3–A6 finding. Run it at `--width 320` too for reflow (WCAG 1.4.10).
+Add `--a11y` when the page has anything to click or type into. It walks the page with Tab and reports A1 zoom locked, A2 positive tabindex, A3 click targets the keyboard cannot reach, A4 focus with no visible indicator, A5 focus hidden behind a sticky bar, A6 Tab reaching nothing. R5 passes only on an `--a11y` run with no A3–A6 finding; A7 (text contrast) and A8 (targets under 24px) are reported as warnings and recorded on the `a11y:` line, not gating. Run it at `--width 320` too for reflow (WCAG 1.4.10).
 
 ```bash
 python ~/.claude/skills/uicheck/scripts/check.py <url> --width 360 --taste --a11y
@@ -140,7 +152,7 @@ When the page cannot be served (no dev server, needs credentials), say so and re
 
 ## 6. Checklist result
 
-Run it on your own output before handing off: read the rendered markup and styles, and grep for the obvious tells (`Inter`, `from-purple`, `bg-gradient`, `backdrop-blur`, `rounded-2xl`, emoji, "Get Started"). Fix every fail, then put the result in your HANDOFF entry:
+Run it on your own output before handing off: read the rendered markup and styles, and grep for the obvious tells (`Inter`, `from-purple`, `violet-`, `lavender`, `bg-gradient`, `backdrop-blur`, `rounded-2xl`, `carousel|swiper|embla|slick`, emoji, "Get Started"). Fix every fail, then put the result in your HANDOFF entry:
 
 ```text
 impeccable: PASS 32/32
@@ -177,4 +189,4 @@ a11y: 1 finding (warn)
 - A4 focus with no visible indicator: button 'Simpan'
 ```
 
-B20–B25 come from Anthropic's `frontend-design` skill (Apache-2.0) and R7 with `a11y.md` from Jakub Krehel's `better-accessibility` (MIT), both rewritten for this repo.
+B20–B25 come from Anthropic's `frontend-design` skill (Apache-2.0) and R7 with `a11y.md` from Jakub Krehel's `better-accessibility` (MIT), both rewritten for this repo. The extra cases in B2, B13, B25 and the sample-contact clause in R2 come from Leonxlnx's `taste-skill` (MIT), rewritten as short rules.

@@ -3,7 +3,7 @@ name: uicheck
 description: "Render a web UI in a real browser; report overflow at narrow widths, console errors, unlabelled inputs, missing alt, and (--a11y) keyboard focus."
 when_to_use: "Use when UI work needs proof it renders: after building or changing a page, component, or layout; before handing UI to Dina; when /impeccable asks about 360px width, overflow, console errors, form accessibility, keyboard paths, or focus. Needs a running dev server or a static file path."
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # UICheck — verify the render, not the source
@@ -101,8 +101,12 @@ python ~/.claude/skills/uicheck/scripts/check.py <url> --width 360 --a11y
 | A4 | A Tab stop whose outline, shadow, border, background, and color all stay the same when focused | 2.4.7 |
 | A5 | A Tab stop covered by other content, such as a sticky bar | 2.4.11 |
 | A6 | Focusable elements exist but Tab reaches none of them | 2.1.1 |
+| A7 | Text below AA contrast (4.5:1, or 3:1 for text of 24px or 18.66px bold), measured only where the background is one opaque colour | 1.4.3 |
+| A8 | A click target under 24x24 px whose 24px circle touches another target (inline links in a sentence excluded) | 2.5.8 |
 
 Reflow (1.4.10) is the overflow check at `--width 320`. Names, roles, and screen-reader announcements are not measured: read them from the code with `/impeccable` R7, and report them as not verified.
+
+A7 never guesses: text on a gradient, an image, a partly transparent layer, or under `opacity` is counted and printed as `contrast not measured on N text element(s)`, not reported as a pass or a finding. One finding per distinct colour, size, and weight combination. A7 and A8 are new and unproven on real projects, so they stay warnings and are not part of `/impeccable` R5 (A3–A6) until one has shown a low false-positive rate.
 
 A3 finds listeners added with `addEventListener` on the element itself. A framework that delegates every click to the root (React does) leaves only the `cursor: pointer` signal, so a fake button styled without a pointer cursor is missed there. The findings are warnings; `--a11y-strict` fails the run.
 
