@@ -15,7 +15,7 @@ const STRUCTURAL = new Set(['{', '}']);
 // Wrappers that run another command; the next word is the real command.
 const WRAPPERS = new Set(['sudo', 'doas', 'nohup', 'time', 'nice', 'stdbuf', 'command', 'builtin', 'exec', 'xargs', 'env']);
 // Shells and eval-like commands whose quoted argument is code, not an argument.
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'ksh', 'dash', 'powershell', 'pwsh', 'cmd']);
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'ksh', 'dash', 'powershell', 'pwsh']);
 const EVALS = new Set(['eval']);
 
 function isWordChar(c) { return !/[\s;|&()<>{}]/.test(c); }
@@ -142,7 +142,23 @@ function findGitCommands(toks) {
   return found;
 }
 
-// Code passed to a shell or eval: "bash -c ...", "eval ...", "powershell -Command ...".
+// cmd /c|/k takes the rest of the line as code, quoted or not; cmd strips one pair of outer
+// quotes, later quoted words stay quoted. Git Bash users write //c to dodge path conversion.
+const CMD_RUN_RE = /^\/\/?[ck]$/i;
+const CMD_SWITCH_RE = /^\/\/?[a-z](?::\w+)?$/i;   // /d, /q, /s, /e:on, ...
+function cmdCode(toks, i) {
+  let j = i + 1;
+  while (j < toks.length && !toks[j].sep && !toks[j].quoted && CMD_SWITCH_RE.test(toks[j].t) && !CMD_RUN_RE.test(toks[j].t)) j++;
+  if (j >= toks.length || toks[j].sep || toks[j].quoted || !CMD_RUN_RE.test(toks[j].t)) return null;
+  const words = [];
+  for (let k = j + 1; k < toks.length && !toks[k].sep; k++) {
+    const w = toks[k];
+    words.push(w.quoted && k > j + 1 ? w.raw ?? w.t : w.t);
+  }
+  return words.length ? words.join(' ') : null;
+}
+
+// Code passed to a shell or eval: "bash -c ...", "eval ...", "powershell -Command ...", "cmd /c ...".
 function nestedCode(toks) {
   const out = [];
   for (let i = 0; i < toks.length; i++) {
@@ -152,6 +168,11 @@ function nestedCode(toks) {
     if (EVALS.has(name)) {
       const next = toks[i + 1];
       if (next?.quoted) out.push(next.t);
+      continue;
+    }
+    if (name === 'cmd' && !t.quoted) {
+      const code = cmdCode(toks, i);
+      if (code) out.push(code);
       continue;
     }
     if (!SHELLS.has(name)) continue;

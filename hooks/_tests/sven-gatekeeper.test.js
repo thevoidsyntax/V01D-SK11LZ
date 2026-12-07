@@ -126,6 +126,124 @@ test('critical files ask, with an ActionHash', () => {
   }
 });
 
+test('the approval token file asks: the model must not sign off its own deny', () => {
+  for (const f of ['.sven-approved.json', '.claude/hooks/.sven-approved.json']) {
+    for (const tool of ['Write', 'Edit', 'MultiEdit']) {
+      const input = { session_id: 's1', tool_name: tool, tool_input: { file_path: path.join(tmp, f), content: 'x', old_string: 'a', new_string: 'b', edits: [] } };
+      const r = run(input);
+      assert.strictEqual(decision(r), 'ask', `${tool} ${f}`);
+      assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /approv/i, `${tool} ${f}`);
+    }
+  }
+});
+
+const reasonOf = (r) => r.json?.hookSpecificOutput?.permissionDecisionReason ?? '';
+
+test('a shell command that touches the approval token asks', () => {
+  for (const [tool, cmd] of [
+    ['PowerShell', 'Set-Content $HOME/.claude/hooks/.sven-approved.json x'],
+    ['Bash', 'echo x > ~/.claude/hooks/.sven-approved.json'],
+    ['Bash', 'cp t.json ~/.claude/hooks/.sven-approved.json'],
+    ['Bash', 'cp t.json ~/.claude/hooks/.SVEN-APPROVED.json'],
+  ]) {
+    const r = run({ session_id: 's1', tool_name: tool, tool_input: { command: cmd } });
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /approval token/i, cmd);
+  }
+  const both = run(bash('npm publish && echo x > ~/.claude/hooks/.sven-approved.json'));
+  assert.strictEqual(decision(both), 'deny', 'an irreversible command still denies');
+});
+
+test('the live hooks under .claude/hooks ask', () => {
+  for (const f of ['.claude/hooks/sven-gatekeeper.js', '.claude/hooks/destructive-guard.js']) {
+    const r = run(write(path.join(tmp, f)));
+    assert.strictEqual(decision(r), 'ask', f);
+    assert.match(reasonOf(r), /live hook/i, f);
+  }
+  const skill = run(write(path.join(tmp, '.claude/skills/hooks/destructive-guard.js')));
+  assert.match(reasonOf(skill), /skill/i);
+});
+
+test('the Telegram channel config under .claude/channels asks', () => {
+  const r = run(write(path.join(tmp, '.claude/channels/telegram/access.json')));
+  assert.strictEqual(decision(r), 'ask');
+  assert.match(reasonOf(r), /telegram/i);
+  const env = run(write(path.join(tmp, '.claude/channels/telegram/.env')));
+  assert.strictEqual(decision(env), 'ask');
+  assert.match(reasonOf(env), /credentials/i);
+});
+
+test('a token without a session, or a call without one, does not allow', () => {
+  const { tokenMatches } = require(HOOK);
+  const now = Date.now();
+  assert.strictEqual(tokenMatches({ action_hash: 'h', session_id: 's1' }, now, 'h', 's1'), true);
+  assert.strictEqual(tokenMatches({ action_hash: 'h' }, now, 'h', 's1'), false, 'no session_id');
+  assert.strictEqual(tokenMatches({ action_hash: 'h', session_id: '' }, now, 'h', 's1'), false, 'empty session_id');
+  assert.strictEqual(tokenMatches({ action_hash: 'h', session_id: 's1' }, now, 'h', ''), false, 'call without session');
+
+  const input = bash('npm publish');
+  writeToken(input, { session_id: undefined });
+  assert.strictEqual(decision(run(input)), 'deny', 'token without session_id');
+  const anon = bash('npm publish', '');
+  writeToken(anon);
+  assert.strictEqual(decision(run(anon)), 'deny', 'call and token without session');
+  fs.rmSync(TOKEN, { force: true });
+});
+
+test('SQL is denied only when it is run as SQL', () => {
+  for (const cmd of [
+    'psql -c "DROP TABLE users"',
+    'echo ok; TRUNCATE TABLE logs',
+    'psql -U u <<EOF\nDROP TABLE x;\nEOF',
+    'docker exec db psql -U u -c "DROP DATABASE app"',
+    'mysql -e "drop table t"',
+    'bash -c "psql -c \'DROP SCHEMA s\'"',
+    '/usr/bin/sqlite3 app.db "DROP TABLE t"',
+  ]) {
+    assert.strictEqual(decision(run(bash(cmd))), 'deny', cmd);
+  }
+  for (const cmd of [
+    "cat >> notes.md <<'EOF'\nwe should DROP TABLE users later\nEOF",
+    'git commit -m "docs: explain the DROP TABLE guard"',
+  ]) {
+    assert(silent(run(bash(cmd))), cmd);
+  }
+  const ps = run({ session_id: 's1', tool_name: 'PowerShell', tool_input: { command: "gh issue create --title t --body @'\nnote: DROP TABLE is denied\n'@" } });
+  assert(silent(ps), 'PowerShell here-string');
+});
+
+test('more irreversible deploys, unpublishes and database wipes are denied', () => {
+  for (const cmd of [
+    'flyctl deploy',
+    'netlify deploy --prod',
+    'firebase deploy',
+    'wrangler deploy',
+    'wrangler publish',
+    'npm unpublish pkg@1.0.0',
+    'pnpm unpublish pkg',
+    'yarn unpublish pkg',
+    'dropdb app',
+    'rails db:drop',
+    'bin/rails db:drop',
+    './bin/rails db:reset',
+    'rake db:drop',
+    'bundle exec rake db:reset',
+    'php artisan migrate:fresh',
+    'php artisan migrate:reset',
+    'php artisan db:wipe',
+    'supabase db reset',
+    'terraform destroy',
+    'terraform apply -destroy',
+  ]) {
+    const r = run(bash(cmd));
+    assert.strictEqual(decision(r), 'deny', cmd);
+    assert.match(reasonOf(r), /ActionHash: [0-9a-f]{64}/, cmd);
+  }
+  for (const cmd of ['netlify deploy', 'terraform plan', 'terraform apply', 'firebase emulators:start', 'rails db:migrate', 'php artisan migrate', 'npm pack']) {
+    assert(silent(run(bash(cmd))), cmd);
+  }
+});
+
 test('a matching token allows the one action and is consumed', () => {
   const input = bash('npm publish');
   writeToken(input);

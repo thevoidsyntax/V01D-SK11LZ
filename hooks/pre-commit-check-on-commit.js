@@ -2,8 +2,10 @@
 // run that skill's bash block from the repo root and deny the commit when it prints findings.
 // The block in SKILL.md stays the single copy of the checks. Fails open: no bash, a timeout,
 // or a SKILL.md without a block lets the commit through. PRECOMMIT_CHECK=off disables the hook.
+// Runs only when the repo top-level is the trusted root (PRECOMMIT_CHECK_ROOT, else ~/.claude/skills).
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const arg = String.raw`(?:"[^"]*"|'[^']*'|\S+)`;
@@ -16,6 +18,19 @@ const unquote = (s) => s.replace(/^["']|["']$/g, '');
 function bashPath() {
   const candidates = [process.env.CLAUDE_CODE_GIT_BASH_PATH, 'C:\\Program Files\\Git\\bin\\bash.exe'];
   return candidates.find((p) => p && fs.existsSync(p)) || 'bash';
+}
+
+function canonical(p) {
+  let real;
+  try { real = fs.realpathSync.native(p); } catch { real = path.resolve(p); }
+  const norm = real.replaceAll('\\', '/');
+  return process.platform === 'win32' ? norm.toLowerCase() : norm;
+}
+
+// Any repo can ship pre-commit-check/SKILL.md; only the skill repo's block may run.
+function isTrustedRoot(top) {
+  const root = process.env.PRECOMMIT_CHECK_ROOT || path.join(os.homedir(), '.claude', 'skills');
+  return canonical(top) === canonical(root);
 }
 
 let raw = '';
@@ -36,6 +51,7 @@ process.stdin.on('end', () => {
   let top, block;
   try {
     top = execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (!isTrustedRoot(top)) return;
     const skill = fs.readFileSync(path.join(top, 'pre-commit-check', 'SKILL.md'), 'utf8');
     block = skill.match(/^```bash\r?\n([\s\S]*?)\r?\n```\s*$/m)?.[1];
   } catch { return; }
