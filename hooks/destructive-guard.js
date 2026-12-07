@@ -1,7 +1,8 @@
 // PreToolUse (Bash|PowerShell): flag destructive, hard-to-reverse commands before they run —
 // `git reset --hard`, `git clean -f`, a forced `git branch -D`, `git checkout --`/`git restore`
-// discarding worktree changes, `gh repo delete`, `rm -rf`, and the PowerShell equivalents of
-// `rm -rf` (`Remove-Item`/`ri`/`rd`/`del`/`erase` with -Recurse -Force).
+// discarding worktree changes, `gh repo delete`, `rm -rf`, `find -delete`/`-exec rm`, the
+// PowerShell equivalents of `rm -rf` (`Remove-Item` and its aliases with -Recurse), and cmd.exe's
+// `rmdir /s`/`del /s`.
 //
 // Same split and the same calibration as ask-on-git-push.js: permissions.ask globs in
 // settings.json force a real human prompt for the common literal spellings. This hook answers
@@ -109,13 +110,23 @@ function isRmForceRecurse(args) {
   return force && recurse;
 }
 
-// Remove-Item (and its aliases ri/rd/del/erase/rm on PowerShell) with -Recurse -Force, allowing
-// PowerShell's own prefix abbreviation of parameter names.
-const PS_REMOVE_NAMES = new Set(['remove-item', 'ri', 'rd', 'del', 'erase', 'rm']);
-const PS_RECURSE_RE = /^-(?:r|re|rec|recu|recur|recurs|recurse)$/i;
-const PS_FORCE_RE = /^-(?:f|fo|for|forc|force)$/i;
-function isPsRemoveForceRecurse(args) {
-  return args.some((a) => PS_RECURSE_RE.test(a)) && args.some((a) => PS_FORCE_RE.test(a));
+// Remove-Item (and its aliases ri/rd/rmdir/del/erase/rm on PowerShell) with -Recurse, allowing
+// PowerShell's own prefix abbreviation of parameter names. -Force is not required: a
+// non-interactive session has no one to answer the confirmation, so the tree just goes.
+const PS_REMOVE_NAMES = new Set(['remove-item', 'ri', 'rd', 'rmdir', 'del', 'erase', 'rm']);
+const PS_RECURSE_RE = /^-(?:r|re|rec|recu|recur|recurs|recurse)(?::\$true)?$/i;
+function isPsRemoveRecurse(args) { return args.some((a) => PS_RECURSE_RE.test(a)); }
+
+// cmd.exe rmdir/rd /s (tree) and del/erase /s (every subdirectory), switches in any case and
+// glued forms such as /s/q; //s is the Git Bash spelling.
+const CMD_TREE_NAMES = new Set(['rmdir', 'rd', 'del', 'erase']);
+function isCmdRecurse(args) {
+  return args.some((a) => /^\/[/a-z]+$/i.test(a) && a.split('/').some((s) => s.toLowerCase() === 's'));
+}
+
+// find ... -delete, or -exec/-execdir handing each match to rm.
+function isFindDelete(args) {
+  return args.some((a, i) => a === '-delete' || (/^-exec(?:dir)?$/.test(a) && /(?:^|\/)rm$/.test(args[i + 1] || '')));
 }
 
 // Classify one invocation. Returns a reason string when it is destructive, else null.
@@ -134,7 +145,9 @@ function classify(inv, isPowerShell) {
   }
   if (name === 'gh' && isGhRepoDelete(args)) return { reason: 'gh repo delete permanently deletes a GitHub repository.', bypass: false };
   if (!isPowerShell && name === 'rm' && isRmForceRecurse(args)) return { reason: 'rm -rf permanently deletes files with no trash to recover from.', bypass: false };
-  if (isPowerShell && PS_REMOVE_NAMES.has(name) && isPsRemoveForceRecurse(args)) return { reason: `${inv.name} -Recurse -Force permanently deletes files with no trash to recover from.`, bypass: false };
+  if (isPowerShell && PS_REMOVE_NAMES.has(name) && isPsRemoveRecurse(args)) return { reason: `${inv.name} -Recurse permanently deletes the whole tree with no prompt and no trash to recover from.`, bypass: false };
+  if (CMD_TREE_NAMES.has(name) && isCmdRecurse(args)) return { reason: `${inv.name} /s permanently deletes a directory tree with no trash to recover from.`, bypass: false };
+  if (name === 'find' && isFindDelete(args)) return { reason: 'find -delete / -exec rm permanently deletes every match with no trash to recover from.', bypass: false };
   return null;
 }
 
@@ -167,4 +180,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanCode, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveForceRecurse };
+module.exports = { scanCode, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveRecurse, isCmdRecurse, isFindDelete };
