@@ -8,6 +8,7 @@ Dibaca `autor/SKILL.md` saat `/autor release` dijalankan.
 - `CHANGELOG.md` exists in the repo root and has a `## [Unreleased]` heading with at least one entry under it. An empty block means there are no release notes yet: stop and say so, they are written first (Vika in the pipeline).
 - The working tree is clean: `git status --porcelain` prints nothing. If not, stop and list the changed files.
 - The branch is not detached: `git symbolic-ref --short HEAD` succeeds.
+- When `specs/CHECKLIST.md` exists, every row of its `## Release` table for the project's `Scale:` is `✅` with evidence or `n/a` with a reason. Otherwise stop and list the open rows. A repo without the file (this skill repo, an old project) goes on, and the release summary says the checklist was absent.
 
 **Step 1 - Version bump.**
 - Last released version: the newest `## [x.y.z]` heading in `CHANGELOG.md`; if there is none, `0.0.0`.

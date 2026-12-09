@@ -9,6 +9,7 @@ Read by every persona before its HANDOFF entry, and by `agents/SKILL.md` around 
 | `CHANGELOG.md` | what changed for users | one line under `## [Unreleased]` |
 | `README.md` | introduction | only the status line |
 | `specs/HANDOFF.md` | history | append-only, unchanged |
+| `specs/CHECKLIST.md` | what is done for the project: documents, acceptance, UI, release | rows edited in place (shape and owners in `autor/checklist.md`) |
 
 Update only the files that exist. A small route has no `specs/ROADMAP.md`: there the CHANGELOG line and the HANDOFF entry are all there is.
 
@@ -26,6 +27,7 @@ Update only the files that exist. A small route has no `specs/ROADMAP.md`: there
 2. `specs/RESUME.md`: refresh the status table (commit, test numbers) and `Next steps` (mark finished steps, keep the detail of the remaining ones). Do not add a log of what you did; that is the HANDOFF entry.
 3. `CHANGELOG.md`: one line under `## [Unreleased]` only when this phase changed behavior a user can see. Design and audit phases usually add none. Vika replaces the per-phase lines of the epic with her release entry; she does not add a second one.
 4. `README.md`: only the status line, and only when its meaning changed: the epic started or finished.
+5. `specs/CHECKLIST.md`: the row of every document you wrote in the Documents table, and the rows of your own section (`autor/checklist.md`, "Who writes what"). Parallel agents leave it to the orchestrator, like the ROADMAP row.
 
 ## Shape of the ROADMAP block
 

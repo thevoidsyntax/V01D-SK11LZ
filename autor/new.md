@@ -24,7 +24,9 @@ Never ask the code language: it is English by the user's global rules, and only 
 
 **Step 2:** Run `/satria` to turn the idea into `specs/PRD.md`, then end your turn: summarize the PRD and its assumptions and ask for approval. In the summary, name every data shape or interface the PRD relies on but does not define (a stored file format, a payload, a schema), e.g. "FR-DATA-003 checks 'the expected shape' of the data file; the shape is not defined". Each one adds Athena to the route in Step 6, so the owner can define it now or accept the extra phase. For a product with several features, Satria uses roadmap mode and writes `specs/ROADMAP.md` with one PRD per epic — summarize the roadmap and the first epic instead. Plan mode may not hold in a headless or auto session, so the stop is yours to make. Do not run Step 3 or invoke `/athena` in the same turn; Satria's `[HANDOFF]` line is not a trigger here.
 
-**Step 3:** Scaffold the project yourself; there is no scaffolding skill. Use the stack from the approved PRD, the scale from Step 1b, and the folder layout from the user's global `CLAUDE.md` rules. Create: `git init` if needed, `.gitignore` (the stack's ignores plus `specs/.pending/` and `specs/.state.md`), `.env.example` (no secrets, every variable the code or the PRD reads; the scaffold has no feature code yet, so the PRD is usually the only source), a manifest with start/test scripts, one passing test, and the **project `CLAUDE.md`**.
+**Step 2b — Mockup (only when the PRD has a UI):** after the owner approves the PRD, invoke `/impeccable` and `/anti-slop` (Skill tool) and follow `/impeccable` sections 1, 2, and 2b in this session: write `specs/DESIGN.md`, then the static screens in `specs/mockup/` with their shots. Show the owner the decisions and read out the shots, then end your turn and ask **Lanjut** / **Revisi** / **Stop**. On **Revisi**, change the mockup and ask again. Step 3 starts only after **Lanjut**. No UI in the PRD (an API, a CLI, a library): skip this step and say so.
+
+**Step 3:** Scaffold the project yourself; there is no scaffolding skill. Use the stack from the approved PRD, the scale from Step 1b, and the folder layout from the user's global `CLAUDE.md` rules. Create: `git init` if needed, `.gitignore` (the stack's ignores plus `specs/.pending/` and `specs/.state.md`), `.env.example` (no secrets, every variable the code or the PRD reads; the scaffold has no feature code yet, so the PRD is usually the only source), a manifest with start/test scripts, one passing test, the **project `CLAUDE.md`**, and `specs/CHECKLIST.md` (**Read `~/.claude/skills/autor/checklist.md` and follow it**: fill the Documents table from the files on disk and one Acceptance row per AC in the approved PRD).
 
 Write `README.md` and the project `CLAUDE.md` before the install command: a manifest can point at the README (`readme = "README.md"` in `pyproject.toml`, `"readme"` in `package.json`), and the build that the install step triggers fails on a missing file (`uv add` stopped with `failed to open file … README.md` in the 2026-11-30 trial).
 
@@ -40,7 +42,7 @@ Stack: <language + version, framework, database>
 Commands: <install>, <run>, <test>, <lint if any>
 Layout: <top folders and what lives where>
 Conventions: <what is fixed so far; Athena adds the rest from the ADR>
-Specs: specs/PRD.md, specs/ADR.md, specs/HANDOFF.md (add `, specs/handoff/ (archive of closed epics)` once Satria writes a `specs/ROADMAP.md`, and `, specs/DESIGN.md` once `/impeccable` writes it)
+Specs: specs/PRD.md, specs/ADR.md, specs/HANDOFF.md, specs/CHECKLIST.md (add `, specs/handoff/ (archive of closed epics)` once Satria writes a `specs/ROADMAP.md`, `, specs/DESIGN.md, specs/mockup/` once `/impeccable` writes them, and `, specs/FIXES.md` once `/debug` writes it)
 ```
 
 The `Commands:` line holds commands that really exist in the scaffold — the install command, the run command, the test command. Never list a command you have not run.
@@ -74,6 +76,8 @@ Install nothing from the internet unless the user allowed it. No feature code.
 3. **`.env.example`** — lists every variable the code or the PRD reads, holds no real value and no secret.
 4. **Project `CLAUDE.md`** — carries all nine keys: `Scale:`, `UI language:`, `Code language:`, `Artifact language:`, `Stack:`, `Commands:`, `Layout:`, `Conventions:`, `Specs:`.
 5. **Clean tree** — `git status --short` shows only the scaffold files, and runtime output (`logs/`, `data/`, build artifacts) is gitignored.
+6. **Mockup** — UI project: `specs/DESIGN.md` exists, every file in `specs/mockup/*.html` has its two shots, and the owner chose **Lanjut** at Step 2b. No UI: `n/a`.
+7. **Checklist** — `specs/CHECKLIST.md` exists, its Documents table matches the files on disk, and its Acceptance table has one row per AC in the PRD.
 
 If an item fails: fix it and re-run the gate. If it cannot be fixed, report the failure and stop before Step 4 — never offer a commit for a scaffold whose commands do not run.
 

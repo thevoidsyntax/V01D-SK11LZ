@@ -3,7 +3,7 @@ name: impeccable
 description: "UI that does not look AI-generated: design decisions from the product brief, banned AI-template tells, a pass/fail checklist, and house style measured in a real browser"
 when_to_use: "Use when building or changing any UI: web app, website, landing page, dashboard, or component. Hexa runs its checklist before handing off."
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
 ---
 
 # Impeccable: UI that does not look AI-generated
@@ -44,6 +44,17 @@ Pick the direction before the type. `impeccable/library/directions.json` holds 2
 | Motion | Only where it explains a change. 200 ms or less, and `prefers-reduced-motion` is respected. |
 
 Then review the plan before writing code. Ask of each decision: would a similar prompt for a different product land on the same choice? If it would, it is a default, not a decision — change it and write what changed and why under `Decisions:`. Spend the boldness in one place: one element is the memorable thing, everything around it stays quiet.
+
+## 2b. Mockup
+
+The owner approves a picture, not a paragraph. Before the first line of product UI, turn the decisions into static screens:
+
+- One `specs/mockup/<screen>.html` per primary user story, at most 5, plus one `specs/mockup/tokens.css` that every screen links. Plain HTML and CSS: no framework, no build step, no script beyond what a screen needs to show a state.
+- The screens follow `specs/DESIGN.md` and pass sections 3 and 4 like product UI: real-domain sample data (R2), and the main screen shows its empty and error state next to the filled one (R3).
+- Serve the folder first (`python -m http.server 8000 --directory specs/mockup`; `/uicheck` section 5: a bare path or `file://` URL does not load). Measure every screen with `/uicheck` at 360 and 1280 with `--taste`, saving shots to `specs/mockup/shots/<screen>-360.png` and `<screen>-1280.png`, and read each shot. Fix fails before showing them.
+- Show the owner the shots and the DESIGN.md decisions, and stop for approval. A screen changes only through a revision of the mockup, never silently in code.
+- Until product code exists, `specs/mockup/tokens.css` is the token file that `specs/DESIGN.md` names. The first build moves it to the code's token location and updates the path in DESIGN.md, so values still live in one place (R6).
+- Later work that adds a screen adds its mockup file first. Built UI follows the approved mockup; a deliberate departure is written under `Decisions:` with the reason.
 
 ## 3. Banned AI-template tells
 
@@ -162,6 +173,8 @@ impeccable: PASS 32/32
 - R3 pass: empty/loading/error designed for product list and cart
 - R5 pass: uicheck --a11y, tab stops 9 of 9, 0 A3-A6
 ```
+
+When `specs/CHECKLIST.md` exists, copy the numbers into the UI row of each screen (shape in `~/.claude/skills/autor/checklist.md`); HANDOFF is archived per epic, the checklist stays.
 
 Only a full pass may go to Dina. A fail you cannot fix (for example, the brand really is purple) is written as `Bn waived: <reason from the PRD>` and counted separately: `impeccable: PASS 31/32, waived B2`.
 

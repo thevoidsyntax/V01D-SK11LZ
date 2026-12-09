@@ -3,7 +3,7 @@ name: autor
 description: "Project intelligence: health scan, new-project wizard, roadmap progress, release cutting, and the 6-persona pipeline recommendation"
 when_to_use: "Use when starting a new project, analyzing existing codebase, cutting a release, or needing project intelligence. Run /autor scan for project health check, /autor new for fresh projects, /autor release to cut a version."
 metadata:
-  version: "3.15.2"
+  version: "3.16.0"
 ---
 
 # AUTOR - PROJECT INTELLIGENCE
@@ -46,6 +46,7 @@ Run these checks:
 - Package.json / requirements detection
 - Test coverage measurement
 - CI/CD configuration check
+- `specs/CHECKLIST.md` (shape in `autor/checklist.md`): missing in a project that has `specs/PRD.md` is DEFICIENT (fix: offer to create it from the template). When it exists, report every `☐` row per section, and DEFICIENT when its Documents table disagrees with the files on disk
 - `graphify-out/graph.json`: when it exists, map the codebase with `/graphify` (Skill tool, `skill: "graphify"`, `args: "query <question>"`) instead of a broad grep over the tree; when it is absent, skip it and never build a graph
 - `specs/ROADMAP.md`: when it exists, report roadmap progress (see section 5). DEFICIENT when an epic is `in progress` but the file has no position block (the `## Current position` block, or `## Posisi sekarang` in a roadmap written before the English default) or no pipeline table for it, or when the commit the block names is behind HEAD by commits that touched `src/` or `tests/` (`git log <commit>..HEAD -- src tests` is not empty): the status is stale (fix: the next phase updates it per `agents/progress.md`). Also DEFICIENT when an epic is `done` in the ROADMAP but `specs/HANDOFF.md` still holds its `Epic: <id>` entry (fix: archive it to `specs/handoff/<epic>.md` per `agents/epic.md` step 6; unarchived, personas read the whole log)
 

@@ -3,7 +3,7 @@ name: agents
 description: "Six-persona build pipeline (PM, Architect, Coder, QA/Security, DevOps, Writer) with approval pauses, epic route, and Sven escalation"
 when_to_use: "Use when you want the persona pipeline to build or change something end-to-end (Satria, Athena, Hexa, Dina, Frans, Vika). Trigger with /agents or a request ending in 'mulai pipeline'. Also to build one epic from specs/ROADMAP.md ('kerjakan E2', 'lanjut roadmap'). For single-persona help, call that persona directly."
 metadata:
-  version: "4.16.6"
+  version: "4.17.0"
 ---
 
 # 👥 PERSONA PIPELINE — SATRIA · ATHENA · HEXA · DINA · FRANS · VIKA
@@ -38,7 +38,7 @@ Before spawning anything, choose the shortest route that covers the change. Your
 | New feature or module, PRIBADI | Hexa → Dina (Satria, Athena, Frans, Vika join only as the rules below say) |
 | Change to an existing feature, contracts unchanged | Hexa → Dina (→ Vika if the API or user-facing docs change) |
 | Existing codebase with no spec, ADR, or docs | Athena (legacy mode) → Hexa → Dina |
-| Bugfix | Hexa (failing test first) → Dina |
+| Bugfix | Hexa (`/debug`, then failing test first) → Dina |
 | Infra or deploy only | Frans → Dina |
 | Dependency or framework upgrade | Frans (bump, build, run the suite) → Hexa (fix only what the upgrade broke) → Dina; the test count may not drop |
 | Docs only | Vika |
@@ -50,6 +50,7 @@ Rules that override the table:
 - A request about code that already exists but was never written down (no PRD, no ADR, no tests) routes through **Athena in legacy mode**: she reconstructs the observed behavior into `specs/LEGACY.md` first, then designs against that evidence.
 - PRIBADI new work, epics included, stays Hexa → Dina. Satria joins only when the request has no acceptance criteria; Athena only when the request leaves the contract or schema undefined; Frans and Vika only when the request asks for Docker, CI, migrations, or docs.
 - A migration adds Frans.
+- A change that adds a screen with no file in `specs/mockup/` starts with a **Hexa mockup step** (`Mode: mockup` in the prompt, `hexa/SKILL.md` Mockup mode) and a mockup pause (section 4) before any build phase, at either scale. A Hexa entry with `Open: needs mockup — <screen>` adds the same step and pause, then the build phase runs again.
 - Any code change keeps Dina. Dina is never skipped when code changed.
 - A scan that reports several findings maps each one to a row of the table, then unions the phases: drop the phases no finding needs and keep them in this order: Satria → Athena → Hexa → Dina → Frans → Vika.
 - An approved PRD skips Satria; an approved ADR that covers the change skips Athena. The `/autor new` wizard stops after Satria writes the PRD, so its recommendation never names Satria again.
@@ -155,7 +156,8 @@ The repo must answer "where are we" at any moment, not only at the end of an epi
      | Phase | Green when |
      |-------|------------|
      | Satria, Athena | the design pause of section 4 approves |
-     | Hexa | the project's test command passes with no drop in test count against the ROADMAP position block, type check is clean, the entry has `Ponytail:`, `TDD:`, and a `UI:` line reading `yes` or `no` (`ya`/`tidak` from an entry written before the language rule is accepted; any other value is not green: send it back to Hexa before Dina), and the entry's `Files:` line names every tracked file the phase changed (scope check above, in a git repo; a file changed outside the list is not green) |
+     | Hexa (mockup mode) | the mockup pause of section 4 approves |
+| Hexa | the project's test command passes with no drop in test count against the ROADMAP position block, type check is clean, the entry has `Ponytail:`, `TDD:`, and a `UI:` line reading `yes` or `no` (`ya`/`tidak` from an entry written before the language rule is accepted; any other value is not green: send it back to Hexa before Dina), and the entry's `Files:` line names every tracked file the phase changed (scope check above, in a git repo; a file changed outside the list is not green) |
      | Dina | `STATUS: APPROVED` |
      | Frans | the build is verified (an unverified build under `Open:` is not green) |
      | Vika | the docs match the real routes |
@@ -171,13 +173,14 @@ Design mistakes cost the most once code exists, so the pipeline stops for the us
 |-------|-------------|
 | PRIBADI | Athena (PRD and ADR reviewed together) |
 | KLIEN | Satria, and again after Athena |
+| Either | a Hexa mockup step (section 1) |
 
-At a pause, print a summary of at most 12 lines (PRD scope, assumptions, open questions; ADR decisions and rejected alternatives; every OPEN item from Athena's `Assumptions:` line, verbatim), then ask with AskUserQuestion with exactly these options: **Lanjut** / **Revisi PRD** / **Revisi ADR** / **Stop**. On a revision, ask for the notes with one more AskUserQuestion (suggested notes plus Other for free text), re-run that persona with them, then pause again.
+At a mockup pause, show the shots in `specs/mockup/shots/` (read each one) and the `specs/DESIGN.md` decisions, then ask **Lanjut** / **Revisi mockup** / **Stop**; on **Revisi mockup** re-run Hexa in mockup mode with the notes. At a design pause, print a summary of at most 12 lines (PRD scope, assumptions, open questions; ADR decisions and rejected alternatives; every OPEN item from Athena's `Assumptions:` line, verbatim), then ask with AskUserQuestion with exactly these options: **Lanjut** / **Revisi PRD** / **Revisi ADR** / **Stop**. On a revision, ask for the notes with one more AskUserQuestion (suggested notes plus Other for free text), re-run that persona with them, then pause again.
 
 - "tanpa jeda" in the request skips the design pauses. The commit approval (section 7) always stays.
 - At a pause the user can run `/fool` to stress-test the PRD or ADR before approving. It is not part of the route: it never spawns a phase, never blocks, and never writes to the project.
 - If you cannot ask (headless) or get no answer, stop at the pause and say where the run stopped.
-- Routes without Satria or Athena have no design pause.
+- Routes without Satria or Athena have no design pause; a mockup step still has its mockup pause.
 - On the epic route there is no Satria phase, so KLIEN pauses after Athena only.
 
 ## 5. Quality gate & loopback
@@ -200,6 +203,7 @@ After the last phase:
 1. Show `git status --short` and a Conventional Commit message. End the message with one `Co-Authored-By: <Persona>` line per persona that produced an artifact in this run. These persona trailers are the user's attribution rule for this workflow: they replace Claude Code's default `Co-Authored-By: Claude …` line, so do not add that line.
 2. Ask with AskUserQuestion: **Commit** / **Ubah pesan** / **Lewati**.
 3. Commit only on **Commit**.
+3b. When a `specs/FIXES.md` entry of this run says `Global: proposed`, show it and ask **Simpan global** / **Lewati** before or after the commit. On **Simpan global**, append it to `~/.claude/fixes/FIXES.md` with the project name, paths, and data removed (`debug/SKILL.md` section 9), then change the project entry to `Global: F-<n>`.
 4. If you cannot ask (headless), do not commit; say the changes are left uncommitted.
 
 ### Push and pull request
