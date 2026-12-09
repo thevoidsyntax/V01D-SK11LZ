@@ -40,7 +40,7 @@ Tiap subfolder level atas = satu skill (berisi `SKILL.md`).
 
 ```text
 /autor       Analisis proyek yang sudah ada (health check + rekomendasi)
-/autor new   Mulai proyek baru (tanya UI language + skala → PRD → scaffold → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
+/autor new   Mulai proyek baru (tanya UI language + skala → PRD → mockup bila ada UI → scaffold + specs/CHECKLIST.md → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
 /autor release  Potong versi dari CHANGELOG (bump semver, catatan, tag, push)
 /agents      Jalankan pipeline 6 persona (plan → design → code → QA → deploy → docs)
 
@@ -57,10 +57,10 @@ Pendukung:
 /audit       Audit repo: tool dulu, review terarah, baseline inkremental (dipakai Dina)
 /ponytail    Tulis kode sesedikit mungkin: cek perlu, yang sudah ada, stdlib, native; edit harus surgical
 /tdd         Test-first: tulis test yang gagal dulu, catat bukti red → green
-/debug       Cari akar masalah sebelum memperbaiki: reproduksi, hipotesis berbukti, verifikasi dengan repro awal; berhenti setelah 3 perbaikan gagal
+/debug       Cari akar masalah sebelum memperbaiki: cek fix log, reproduksi, hipotesis berbukti, verifikasi dengan repro awal, catat fix; berhenti setelah 3 perbaikan gagal
 /verify      Bukti sebelum klaim: jalankan perintah yang membuktikan status, baca output-nya, laporkan dengan baris penentunya (dipakai Hexa, Dina, Frans)
 /anti-slop   Teks tanpa gaya AI: copy UI, dokumentasi, komentar
-/impeccable  UI tanpa tampilan template AI: keputusan dari brief produk + checklist
+/impeccable  UI tanpa tampilan template AI: keputusan dari brief produk + mockup HTML statis + checklist
 /uicheck     Verifikasi UI di browser sungguhan: overflow 360px, error konsol, label input, house style, jalur keyboard dan fokus
 /fool        Uji rencana sebelum dibangun: 5 mode (asumsi, kontra-argumen, failure mode, red team, audit bukti)
 /rea         Target tanpa source (aplikasi terkompilasi, aplikasi Android, Electron, situs): gerbang izin, observasi terbatas, spek clean-room di specs/LEGACY.md (dipanggil Athena di mode legacy)
