@@ -3,7 +3,7 @@ name: uicheck
 description: "Render a web UI in a real browser; report overflow at narrow widths, console errors, unlabelled inputs, missing alt, and (--a11y) keyboard focus."
 when_to_use: "Use when UI work needs proof it renders: after building or changing a page, component, or layout; before handing UI to Dina; when /impeccable asks about 360px width, overflow, console errors, form accessibility, keyboard paths, or focus. Needs a running dev server or a static file path."
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
 ---
 
 # UICheck — verify the render, not the source
