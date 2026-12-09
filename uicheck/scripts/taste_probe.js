@@ -10,7 +10,7 @@
   };
   const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F0FF}\u{FE0F}]/u;
   const MONO = /mono|menlo|consolas|courier/i;
-  const INDEX = /^\s*(0\d(?!\d)|\d{1,2}[.)]|step\s+\d)/i;
+  const INDEX = /^\s*(0\d(?![\d:])|\d{1,2}[.)]|step\s+\d)/i;
   const HEADING = 'h1,h2,h3,h4,h5,h6,[role="heading"]';
   const EXEMPT = 'table,pre,code,kbd,samp,[data-ui],input,select,textarea,button,th,td,tr';
 
