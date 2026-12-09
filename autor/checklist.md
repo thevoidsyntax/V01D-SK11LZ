@@ -4,6 +4,8 @@ Read by `/autor new` (Step 3 creates the file), by every persona that owns a sec
 
 Status values: `✅` done, `☐` not done, `n/a` does not apply (with the reason in Notes). A `✅` names its evidence (a test, a command, a file); a `✅` without evidence is a `☐`.
 
+A row whose owner is not on this project's route is `n/a`, not `☐`, and the Notes give the reason: a PRIBADI project that never ran Athena has no ADR and no contracts, so those rows read `n/a`, not an open box that no one will close. `☐` means "this is in scope and not done yet".
+
 ## Template
 
 ```markdown
@@ -17,10 +19,10 @@ Status values: `✅` done, `☐` not done, `n/a` does not apply (with the reason
 | Roadmap | specs/ROADMAP.md | Satria | n/a | single PRD |
 | Design decisions | specs/DESIGN.md | /impeccable | ☐ | |
 | Mockup | specs/mockup/ | /impeccable | ☐ | |
-| ADR | specs/ADR.md | Athena | ☐ | |
-| Contracts | specs/contracts.* | Athena | ☐ | |
+| ADR | specs/ADR.md | Athena | ☐ | n/a when Athena is not on the route |
+| Contracts | specs/contracts.* | Athena | ☐ | n/a when there is no API |
 | Audit | specs/AUDIT.md | Dina | ☐ | |
-| Fix log | specs/FIXES.md | /debug | n/a | no bug fixed yet |
+| Fix log | specs/FIXES.md | /debug | n/a | no bug fixed yet; a fix writes the first entry |
 | README | README.md | autor, Vika | ✅ | stub |
 | Changelog | CHANGELOG.md | Vika | ☐ | |
 

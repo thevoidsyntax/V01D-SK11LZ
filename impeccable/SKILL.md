@@ -3,7 +3,7 @@ name: impeccable
 description: "UI that does not look AI-generated: design decisions from the product brief, banned AI-template tells, a pass/fail checklist, and house style measured in a real browser"
 when_to_use: "Use when building or changing any UI: web app, website, landing page, dashboard, or component. Hexa runs its checklist before handing off."
 metadata:
-  version: "2.5.0"
+  version: "2.5.1"
 ---
 
 # Impeccable: UI that does not look AI-generated
@@ -50,6 +50,7 @@ Then review the plan before writing code. Ask of each decision: would a similar 
 The owner approves a picture, not a paragraph. Before the first line of product UI, turn the decisions into static screens:
 
 - One `specs/mockup/<screen>.html` per primary user story, at most 5, plus one `specs/mockup/tokens.css` that every screen links. Plain HTML and CSS: no framework, no build step, no script beyond what a screen needs to show a state.
+- `tokens.css` is the only file that holds values. A second stylesheet may exist for shared rules, but it holds no colour, size, or spacing of its own: it uses `var(--token)` only. R6 is the same rule the product code follows, and it starts here. A literal colour or size outside the token file is a defect to fix before the shots are taken.
 - The screens follow `specs/DESIGN.md` and pass sections 3 and 4 like product UI: real-domain sample data (R2), and the main screen shows its empty and error state next to the filled one (R3).
 - Serve the folder first (`python -m http.server 8000 --directory specs/mockup`; `/uicheck` section 5: a bare path or `file://` URL does not load). Measure every screen with `/uicheck` at 360 and 1280 with `--taste`, saving shots to `specs/mockup/shots/<screen>-360.png` and `<screen>-1280.png`, and read each shot. Fix fails before showing them.
 - Show the owner the shots and the DESIGN.md decisions, and stop for approval. A screen changes only through a revision of the mockup, never silently in code.
@@ -173,6 +174,8 @@ impeccable: PASS 32/32
 - R3 pass: empty/loading/error designed for product list and cart
 - R5 pass: uicheck --a11y, tab stops 9 of 9, 0 A3-A6
 ```
+
+The score is a count, not a claim: it is the number of items you actually checked, and every item you list as passed must name how you saw it pass. Write the number of items you really ran, not the number the checklist happens to have. An item you did not check is not a pass; it is `Bn not checked` and the score drops by one. A score with no item list behind it is a defect, and the same rule covers the `uicheck:`, `taste:`, and `a11y:` lines: every number there comes from a run in this phase.
 
 When `specs/CHECKLIST.md` exists, copy the numbers into the UI row of each screen (shape in `~/.claude/skills/autor/checklist.md`); HANDOFF is archived per epic, the checklist stays.
 
