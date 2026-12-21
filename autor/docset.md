@@ -38,6 +38,17 @@ Count them: the gate compares this number with the number of files on disk.
 
 Two more files join the set conditionally and are counted separately: `specs/mockup/` (a project with a UI) and `docs/openapi.*` (a project with a public API). `specs/AUDIT.md`, `specs/FIXES.md`, `specs/contracts.*`, and `specs/prd/*.md` are written during the build, not in the scaffold, and are not part of the count.
 
+`specs/CHECKLIST.md` is in the count and has no template section here on purpose: its shape is `autor/checklist.md`, which owns it.
+
+## What the set is based on
+
+The set follows what the widely used project templates do, kept to one file per document and one owner per file:
+
+- **github/spec-kit** (156k stars, MIT): the same split between a requirements artifact, a plan, a checklist, and a constitution, and the same rule that a checklist item is ticked by the reviewer with evidence, never by the implementer. Its per-feature `spec.md` / `plan.md` / `tasks.md` layout is a feature-level split; the set here is project-level, because the PRD and the ADR already hold the feature-level detail.
+- **The checklist semantics are already in this repo**: `autor/checklist.md` writes a `✅` as "done, with its evidence", and `n/a` as "does not apply, with the reason". The document set follows that rule for files instead of rows.
+
+No text was copied from either. The parts taken are the decisions about what a project needs written down and who writes it.
+
 ## Tier 1 — Core (every project, every scale)
 
 | File | Owner | Written by |
@@ -144,6 +155,21 @@ Written for every project, even an English-only one: an empty table is a fact ab
 
 | Product term (UI language) | English identifier (code) |
 |---|---|
+```
+
+### `specs/HANDOFF.md`
+
+Append-only. The scaffold writes the first entry (`## [SCAFFOLD] autor — <UTC time>`); every pipeline phase appends its own. The entry shape is `Input:`, `Output:`, `Decisions:`, `Open:`, `Next:` — see `agents/progress.md` and the persona skills.
+
+```markdown
+# Handoff — <project>
+
+## [SCAFFOLD] autor — 2026-12-10T09:00:00Z
+Input:
+Output:
+Decisions:
+Open:
+Next:
 ```
 
 ### `README.md`
