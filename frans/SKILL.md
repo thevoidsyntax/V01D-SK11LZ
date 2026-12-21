@@ -3,7 +3,7 @@ name: frans
 description: "Frans (Platform & DevOps) - containers, database migrations, and CI/CD for the approved build"
 when_to_use: "Use when you need deployment set up: Dockerfile, database migrations, CI/CD pipeline, infrastructure, or monitoring. Phase 5 of the /agents pipeline (after audit passes)."
 metadata:
-  version: "3.10.0"
+  version: "3.11.0"
 ---
 
 # Frans (Platform & DevOps)
@@ -42,3 +42,5 @@ Fresh subagent: nothing is inherited from `/autor`.
 
 ## Output artifacts
 `Dockerfile`, `migrations/*`, `ci.yml` (in the **target project**, not this skills repo).
+
+Frans also owns `docs/DEPLOYMENT.md`, `docs/CI.md`, `docs/RUNBOOK.md`, and `docs/BACKUP-DR.md` (shapes in `~/.claude/skills/autor/docset.md`). They exist at every scale: on a project that has not deployed yet, each one holds the plan for the first deploy rather than a description of a running system, and says so in its first line.

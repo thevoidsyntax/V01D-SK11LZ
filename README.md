@@ -40,7 +40,7 @@ Tiap subfolder level atas = satu skill (berisi `SKILL.md`).
 
 ```text
 /autor       Analisis proyek yang sudah ada (health check + rekomendasi)
-/autor new   Mulai proyek baru (tanya UI language + skala → PRD → mockup bila ada UI → scaffold + specs/CHECKLIST.md → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
+/autor new   Mulai proyek baru (tanya UI language + skala → interrogasi requirement → PRD → mockup bila ada UI → scaffold + specs/CHECKLIST.md + document set lengkap → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
 /autor release  Potong versi dari CHANGELOG (bump semver, catatan, tag, push)
 /agents      Jalankan pipeline 6 persona (plan → design → code → QA → deploy → docs)
 
@@ -84,6 +84,15 @@ Cara `/agents` berjalan:
 
 Saat scaffold, `/autor new` membuat `CLAUDE.md` proyek (skala, stack, perintah, layout). Athena menambahkan konvensi dari ADR ke file itu, dan persona membaca konvensi stack dari sana.
 
+## Document set
+
+Setiap proyek baru — PRIBADI maupun KLIEN — mendapat document set lengkap: PRD, roadmap, checklist, ADR, design, glossary, README, CHANGELOG, dan `docs/` (architecture, API, testing, deployment, CI, contributing, runbook, security, backup/DR, user guide, UX copy, metrics, support, support tiers). Bentuk tiap file dan owner-nya ada di `autor/docset.md`.
+
+- **Skala mengubah kedalaman, bukan cakupan.** PRIBADI = satu halaman jujur per dokumen; dokumen yang tidak berlaku (CLI tanpa API) tetap dibuat dengan satu baris alasan (`Not applicable: no public API.`), bukan dihapus.
+- **Dokumen selesai berarti isinya ada.** File yang ada tapi kosong atau berisi "TBD" tetap `☐` di `specs/CHECKLIST.md`; tabel Documents mencantumkan tiap file dalam set, jadi file di disk yang tidak ada barisnya (atau sebaliknya) adalah defect.
+- **Satu dokumen, satu pemilik.** Satria mengisi roadmap, metrics, support tiers; Athena ADR, architecture, API, glossary; Hexa UX copy; Dina testing dan security; Frans deployment, CI, runbook, backup/DR; Vika user guide, contributing, support, OpenAPI.
+- **Interogasi lebih dalam.** Tahap PRD adalah percakapan: satu pertanyaan per giliran, dengan jawaban yang direkomendasikan, sampai cabang pengguna, masalah, scope, non-goal, metrik, data, integrasi, auth, kasus tepi, constraint, NFR, dan risiko tertutup — atau ditulis ke **Risks** kalau owner tidak menjawab.
+
 ## Bahasa
 
 Semua artifact engineering ditulis dalam Bahasa Inggris: kode (identifier, komentar, nama file, kolom DB, enum, field API), PRD, ADR, HANDOFF, ROADMAP, RESUME, docs, commit message, dan isi PR. Copy UI mengikuti bahasa produk (`UI language:` di `CLAUDE.md` proyek); jawaban chat mengikuti bahasa user. Proyek lama tidak dirombak — kalau sebuah file sudah memakai bahasa lain, ikuti bahasa file itu.
@@ -100,7 +109,7 @@ Tiga prinsip yang menutup kebiasaan bawaan model, diturunkan dari [andrej-karpat
 
 Dua ide lain diadaptasi dari repo luar dan ditulis ulang: wawancara satu pertanyaan per giliran di `/satria` (`grilling`, [mattpocock/skills](https://github.com/mattpocock/skills), MIT) dan daftar tell UI di `/impeccable` (`taste-skill`, [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill), MIT).
 
-`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.8) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
+`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 10.0) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
 
 Kredit tambahan: bagian `## Review focus` di ADR Athena berasal dari `writing-plans` di [obra/superpowers](https://github.com/obra/superpowers) (MIT).
 

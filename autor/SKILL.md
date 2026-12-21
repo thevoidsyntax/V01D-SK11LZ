@@ -3,7 +3,7 @@ name: autor
 description: "Project intelligence: health scan, new-project wizard, roadmap progress, release cutting, and the 6-persona pipeline recommendation"
 when_to_use: "Use when starting a new project, analyzing existing codebase, cutting a release, or needing project intelligence. Run /autor scan for project health check, /autor new for fresh projects, /autor release to cut a version."
 metadata:
-  version: "3.16.1"
+  version: "3.17.0"
 ---
 
 # AUTOR - PROJECT INTELLIGENCE
@@ -47,6 +47,7 @@ Run these checks:
 - Test coverage measurement
 - CI/CD configuration check
 - `specs/CHECKLIST.md` (shape in `autor/checklist.md`): missing in a project that has `specs/PRD.md` is DEFICIENT (fix: offer to create it from the template). When it exists, report every `☐` row per section, and DEFICIENT when its Documents table disagrees with the files on disk
+- Document set (`autor/docset.md`): for a project created by `/autor new`, a file in the set that is not on disk is DEFICIENT (fix: create it with its headings and the content the PRD already answers). A file that exists but holds only "TBD" or a restatement of its heading is DEFICIENT too. A project that predates the set is not: report the missing files as a recommendation, not a finding
 - `graphify-out/graph.json`: when it exists, map the codebase with `/graphify` (Skill tool, `skill: "graphify"`, `args: "query <question>"`) instead of a broad grep over the tree; when it is absent, skip it and never build a graph
 - `specs/ROADMAP.md`: when it exists, report roadmap progress (see section 5). DEFICIENT when an epic is `in progress` but the file has no position block (the `## Current position` block, or `## Posisi sekarang` in a roadmap written before the English default) or no pipeline table for it, or when the commit the block names is behind HEAD by commits that touched `src/` or `tests/` (`git log <commit>..HEAD -- src tests` is not empty): the status is stale (fix: the next phase updates it per `agents/progress.md`). Also DEFICIENT when an epic is `done` in the ROADMAP but `specs/HANDOFF.md` still holds its `Epic: <id>` entry (fix: archive it to `specs/handoff/<epic>.md` per `agents/epic.md` step 6; unarchived, personas read the whole log)
 
@@ -137,11 +138,13 @@ The epic route is `/agents epic`, one epic per run; its phases come from `~/.cla
 
 ### `/autor new` - New Project Wizard
 
-**Action:** Start the new-project workflow. **Read `~/.claude/skills/autor/new.md` and follow it** (steps 1-6: project type, UI language and scale, PRD, scaffold with a project-ready gate, stack detection, commit offer, pipeline recommendation).
+**Action:** Start the new-project workflow. **Read `~/.claude/skills/autor/new.md` and follow it** (steps 1-6: project type, UI language and scale, requirement interrogation, PRD, mockup, scaffold with the document set and a project-ready gate, stack detection, commit offer, pipeline recommendation).
 
 **Hard stop:** after Satria writes the PRD (Step 2), end your turn with a summary and ask for approval; never run the scaffold or invoke `/athena` in that turn. A bare "lanjut" only advances the wizard step and never starts a persona.
 
-**Two questions decide the rest of the wizard:** the UI language and the scale (`PRIBADI` or `KLIEN`) in Step 1b. The scale fixes the route in Step 6, so ask it before the PRD; an unanswered scale defaults to `PRIBADI` and the summary must say so. The Step 3b gate ("project ready": every `Commands:` entry ran green, one green test, a secret-free `.env.example`, all nine `CLAUDE.md` keys, a clean tree) must pass before the commit offer in Step 5.
+**Two questions decide the rest of the wizard:** the UI language and the scale (`PRIBADI` or `KLIEN`) in Step 1b. The scale fixes the route in Step 6, so ask it before the PRD; an unanswered scale defaults to `PRIBADI` and the summary must say so. The Step 3b gate ("project ready": every `Commands:` entry ran green, one green test, a secret-free `.env.example`, all nine `CLAUDE.md` keys, a clean tree, the whole document set present and filled) must pass before the commit offer in Step 5.
+
+**Every project gets the full document set, at every scale** (`autor/docset.md`). The scale decides how deep each document is, never which documents exist: a document that does not apply is created and says why in one line, and an empty document or one holding "TBD" is a failed gate item. The PRD stage is a conversation first: one question per turn until the open branches are closed (Step 2a).
 
 
 ### `/autor status` - Quick Overview

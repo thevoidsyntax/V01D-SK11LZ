@@ -3,7 +3,7 @@ name: hexa
 description: "Hexa (Feature Coder) - implements logic and unit tests against the ADR and contracts, stack-aware"
 when_to_use: "Use when writing the actual implementation and unit tests from a design: source code and tests that satisfy the contracts. Phase 3 of the /agents pipeline."
 metadata:
-  version: "1.17.0"
+  version: "1.18.0"
 ---
 
 # Hexa (Feature Coder)
@@ -55,3 +55,5 @@ The prompt may carry `Unit: <name>` with a list of owned files: you are one of s
 
 ## Output artifacts
 `src/*` (implementation) and `tests/*` (unit tests).
+
+Hexa also owns `docs/UX-COPY.md` (tone, voice, terminology table, message catalogue, error copy). It applies to anything a person reads — a screen, CLI output, `--help`, an error message; only a library that ships no text of its own writes `Not applicable: no user-facing text.` The shape is in `~/.claude/skills/autor/docset.md`.

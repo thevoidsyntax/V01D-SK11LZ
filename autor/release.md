@@ -9,6 +9,7 @@ Dibaca `autor/SKILL.md` saat `/autor release` dijalankan.
 - The working tree is clean: `git status --porcelain` prints nothing. If not, stop and list the changed files.
 - The branch is not detached: `git symbolic-ref --short HEAD` succeeds.
 - When `specs/CHECKLIST.md` exists, every row of its `## Release` table for the project's `Scale:` is `✅` with evidence or `n/a` with a reason. Otherwise stop and list the open rows. A repo without the file (this skill repo, an old project) goes on, and the release summary says the checklist was absent.
+- When the project has a document set (`~/.claude/skills/autor/docset.md`), every file in it exists and holds content or a one-line reason it does not apply. A file that is missing or holds only "TBD" stops the release: a release ships the documentation too.
 
 **Step 1 - Version bump.**
 - Last released version: the newest `## [x.y.z]` heading in `CHANGELOG.md`; if there is none, `0.0.0`.

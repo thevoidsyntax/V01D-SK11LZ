@@ -3,7 +3,7 @@ name: vika
 description: "Vika (Technical Writer) - syncs API docs (OpenAPI), changelog, and user docs from the shipped code"
 when_to_use: "Use when you need documentation synced to the code: OpenAPI/Swagger spec, CHANGELOG, or user/API docs. Phase 6 (final) of the /agents pipeline."
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Vika (Technical Writer)
@@ -26,3 +26,5 @@ Fresh subagent: nothing is inherited from `/autor`. Invoke `/anti-slop` with the
 
 ## Output artifacts
 `docs/openapi.*`, an updated `CHANGELOG.md`, README changes where setup or usage changed, and a `specs/HANDOFF.md` entry (all in the **target project**).
+
+Vika also owns `docs/USER_GUIDE.md`, `docs/CONTRIBUTING.md`, `docs/SUPPORT.md`, and `docs/API.md` (kept true against the real routes; Athena owns its shape). Shapes are in `~/.claude/skills/autor/docset.md`; a project with no public API writes `Not applicable: no public API.` in `docs/API.md` and creates no `docs/openapi.*`.
