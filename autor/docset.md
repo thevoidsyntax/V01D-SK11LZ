@@ -178,7 +178,7 @@ The seven fixed sections, in this order: Stack, Getting started, Commands, Archi
 
 ### `CHANGELOG.md`
 
-Keep a Changelog shape. `## [Unreleased]` holds what changed since the last release; a released version sits under `## [x.y.z]` with its date and a rollback note.
+Keep a Changelog shape. `## [Unreleased]` holds what changed since the last release; a released version sits under `## [x.y.z]` with its date and a rollback note. A new project holds `## [Unreleased]` only: no version heading and no compare links until `/autor release` cuts the first version, because a heading for a release that never happened claims a tag that does not exist.
 
 ## Tier 2 — Engineering
 
@@ -461,9 +461,9 @@ Nothing is skipped silently. A document that does not apply is created with one 
 
 1. **The set is fixed.** A project gets every file above. A new document is added to this file first, then to the checklist template, then to the project.
 2. **Created in the scaffold, filled by the owner.** `/autor new` Step 3 writes each file with its headings and whatever the PRD already answers; the persona that owns a file completes it in its phase. A heading with no content is an open row in the checklist, not a finished document.
-3. **A section that can only be written later says so.** A section about real routes, a real test suite, or a real deploy states the fact ("written after the first deploy; see docs/DEPLOYMENT.md for the plan") instead of being filled with a guess. The checklist row stays `☐` until the owner persona runs, and the Notes name who owns it. A row that stays open because its owner is not on this project's route reads `n/a` with the reason, per `autor/checklist.md`.
-4. **One document, one owner.** The table above is the owner. Two owners on one file means two writers, and the second edit is lost.
+3. **A section that can only be written later says so.** A section about real routes, a real test suite, or a real deploy states the fact ("written after the first deploy; see docs/DEPLOYMENT.md for the plan") instead of being filled with a guess. The checklist row stays `☐` until the owner persona runs, and the Notes name who owns it. When the owner is not on this project's route, the scaffold's version stands: the row is `✅` with "written at scaffold; owner not on this route" once the headings hold content, per `autor/checklist.md`. On PRIBADI, Vika's closing phase brings the documents that describe behaviour in line with the code (`agents/SKILL.md` section 1).
+4. **One document, one owner.** The table above is the owner. Two owners on one file means two writers, and the second edit is lost. The one stand-in: on a PRIBADI route, Vika corrects a behaviour document whose owner is not on the route (Athena's architecture and API, Frans's runbook), keeping the owner's shape. The phases run one after another, so no edit is lost, and when the owner later runs, the document is the owner's again.
 5. **An empty file is never a finished file.** A document whose headings are all empty is `☐` in the checklist. The evidence column names the section that fills it.
 6. **No placeholder prose.** "TBD", "to be written", "lorem ipsum", and a restatement of the heading are defects in a document, the same way they are in code. Write the known part and mark the rest as an open question in the PRD or the HANDOFF entry.
-7. **The checklist is the index.** `specs/CHECKLIST.md` Documents table lists every file in this set with its owner and status. A file on disk that is not in the table, or a row for a file that is not on disk, is a defect in the checklist.
+7. **The checklist is the index.** `specs/CHECKLIST.md` Documents table lists every file in this set with its owner and status. A file on disk that is not in the table, or a `✅` row for a file that is not on disk, is a defect in the checklist. A `☐` or `n/a` row for a file that does not exist yet is not.
 8. **Scale changes the depth, not the set.** `PRIBADI` means a document is one honest page instead of five, and the ops documents say what the plan is instead of describing a running system. It never means the document is absent.
