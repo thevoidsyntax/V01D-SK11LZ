@@ -3,7 +3,7 @@ name: frans
 description: "Frans (Platform & DevOps) - containers, database migrations, and CI/CD for the approved build"
 when_to_use: "Use when you need deployment set up: Dockerfile, database migrations, CI/CD pipeline, infrastructure, or monitoring. Phase 5 of the /agents pipeline (after audit passes)."
 metadata:
-  version: "3.10.0"
+  version: "3.11.1"
 ---
 
 # Frans (Platform & DevOps)
@@ -27,7 +27,7 @@ Fresh subagent: nothing is inherited from `/autor`.
 2. Invoke `/ponytail` (Skill tool). Create/update `migrations/*` (with a rollback path), the `Dockerfile`, and `ci.yml`.
    - `ci.yml` runs on `pull_request` and on `push` to the default branch, with `permissions: contents: read`, only official `actions/*` at a fixed version, and jobs for tests, lint or type check, and a dependency scan, using the commands in `Commands:` of the project `CLAUDE.md`.
    - When a workflow already in the project runs an AI agent action (Claude Code, Gemini CLI, Codex) and the `agentic-actions-auditor` plugin is installed, run it on `.github/workflows/` and put its findings in `Open:`. Do not add such an action yourself: it breaks the official-`actions/*` rule above.
-   - Put the CI check names in `Decisions:` of your HANDOFF entry (and in `Commands:` if missing). Add to `Open:` that branch protection should require them plus a review; do not change repo settings yourself.
+   - Put the CI check names in `Decisions:` of your HANDOFF entry (and in `Commands:` if missing). Add to `Open:` that branch protection should require them, plus a review when the repo has more than one maintainer (GitHub does not let an author approve their own pull request, so a required review locks a one-person repo); do not change repo settings yourself.
 3. Wire monitoring/observability and resource limits only where the `/ponytail` NEED question passes for the project's `Scale:`.
    - KLIEN, before the first production deploy: a health endpoint the deploy can check; structured logs with no secrets or personal data; a database backup whose restore you have run once; a short runbook in `docs/` (start, stop, roll back, restore). Each item you do not finish goes under `Open:`, never silently.
    - Dependency or framework upgrade route: bump the versions, build, and run the whole suite; record the test count before and after in your HANDOFF entry and list what broke under `Open:` for Hexa. Do not fix application code yourself.
@@ -42,3 +42,5 @@ Fresh subagent: nothing is inherited from `/autor`.
 
 ## Output artifacts
 `Dockerfile`, `migrations/*`, `ci.yml` (in the **target project**, not this skills repo).
+
+Frans also owns `docs/DEPLOYMENT.md`, `docs/CI.md`, `docs/RUNBOOK.md`, and `docs/BACKUP-DR.md` (shapes in `~/.claude/skills/autor/docset.md`). They exist at every scale: on a project that has not deployed yet, each one holds the plan for the first deploy rather than a description of a running system, and says so in its first line.

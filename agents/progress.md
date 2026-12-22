@@ -10,6 +10,7 @@ Read by every persona before its HANDOFF entry, and by `agents/SKILL.md` around 
 | `README.md` | introduction | only the status line |
 | `specs/HANDOFF.md` | history | append-only, unchanged |
 | `specs/CHECKLIST.md` | what is done for the project: documents, acceptance, UI, release | rows edited in place (shape and owners in `autor/checklist.md`) |
+| `docs/*` | the documents the project set (`autor/docset.md`) holds | the owning persona edits its own file; see the owner table in `autor/docset.md` |
 
 Update only the files that exist. A small route has no `specs/ROADMAP.md`: there the CHANGELOG line and the HANDOFF entry are all there is.
 

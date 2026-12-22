@@ -40,7 +40,7 @@ Tiap subfolder level atas = satu skill (berisi `SKILL.md`).
 
 ```text
 /autor       Analisis proyek yang sudah ada (health check + rekomendasi)
-/autor new   Mulai proyek baru (tanya UI language + skala → PRD → mockup bila ada UI → scaffold + specs/CHECKLIST.md → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
+/autor new   Mulai proyek baru (tanya UI language + skala → interrogasi requirement → PRD → mockup bila ada UI → scaffold + specs/CHECKLIST.md + document set lengkap → gerbang "project ready" → deteksi stack → rekomendasi pipeline)
 /autor release  Potong versi dari CHANGELOG (bump semver, catatan, tag, push)
 /agents      Jalankan pipeline 6 persona (plan → design → code → QA → deploy → docs)
 
@@ -72,10 +72,10 @@ Tiap fase menambah satu entri ke `specs/HANDOFF.md` di proyek target: input, out
 
 Cara `/agents` berjalan:
 
-- **Rute.** Perubahan kecil tidak melewati 6 fase. Bugfix: Hexa → Dina. Infra: Frans → Dina. Upgrade dependensi atau framework: Frans → Hexa → Dina, jumlah test tidak boleh turun. Docs: Vika. Kode lama tanpa PRD, ADR, atau tes: Athena (legacy mode) → Hexa → Dina. Fitur baru skala PRIBADI: Hexa → Dina; Satria, Athena, Frans, dan Vika ikut hanya bila permintaan membutuhkannya. Uji banding pemendek URL: 6 fase $6.26, rute pendek satu prompt $1.10, keduanya 29/29 pada cek hitam-kotak.
+- **Rute.** Perubahan kecil tidak melewati 6 fase. Bugfix: Hexa → Dina. Infra: Frans → Dina. Upgrade dependensi atau framework: Frans → Hexa → Dina, jumlah test tidak boleh turun. Docs: Vika. Kode lama tanpa PRD, ADR, atau tes: Athena (legacy mode) → Hexa → Dina. Fitur baru skala PRIBADI: Hexa → Dina, lalu Vika (Haiku) bila perubahan menyentuh perilaku yang dijelaskan dokumen proyek (user guide, API, architecture, runbook, bagian usage README), karena dokumen itu ditulis dari PRD sebelum kode ada; Satria, Athena, dan Frans ikut hanya bila permintaan membutuhkannya. Uji banding pemendek URL: 6 fase $6.26, rute pendek satu prompt $1.10, keduanya 29/29 pada cek hitam-kotak.
 - **Model.** Satria Opus; Vika Haiku; Athena, Hexa, Dina, Frans Sonnet effort high. Opus effort high hanya untuk putaran gate setelah Dina `REJECTED` dua kali. Rute dicetak sebelum mulai dan bisa diganti ("pipeline penuh", "mulai dari Athena").
 - **Jeda.** Pipeline berhenti untuk persetujuanmu setelah fase desain: proyek PRIBADI setelah Athena, proyek KLIEN setelah Satria dan setelah Athena. Bilang "tanpa jeda" untuk melewatinya. Di luar jeda desain, pipeline berhenti di fase yang tidak hijau (test merah, jumlah test turun, keputusan terbuka, Dina `REJECTED`) dan menunggu Lanjut / Revisi / Stop; fase hijau lanjut sendiri dengan baris `[PROGRES]`.
-- **Pass akhir.** Kalau Frans atau Vika ikut, Dina memeriksa hasil mereka (migration, Dockerfile, CI, OpenAPI) sebelum selesai.
+- **Pass akhir.** Kalau Frans atau Vika ikut, Dina memeriksa hasil mereka (migration, Dockerfile, CI, OpenAPI) sebelum selesai. Pengecualian: fase penutup Vika di PRIBADI yang hanya mengubah file `.md` tidak memicu pass akhir.
 - **Scope Hexa.** Hexa menulis baris `Files:` di entri HANDOFF, dan orchestrator membandingkannya dengan `git status` sebelum dan sesudah fase. Berkas yang berubah di luar daftar itu mengembalikan fase ke Hexa sebelum Dina. Di batch paralel, daftar file milik unit yang jadi acuan.
 - **Docker.** Frans hanya memakai Docker kalau Docker Desktop sudah menyala. Kalau mati, verifikasi ditandai "not verified" di HANDOFF.
 - **Commit.** Commit diusulkan di akhir dengan `Co-Authored-By: <persona>` dan baru dijalankan setelah kamu setuju. Push selalu minta approval.
@@ -83,6 +83,15 @@ Cara `/agents` berjalan:
 - **Roadmap.** Untuk produk besar, Satria memecahnya jadi epik: `specs/ROADMAP.md` berisi tabel epik, milestone, dependensi, dan status; tiap epik punya PRD sendiri di `specs/prd/<epic>.md`; `specs/PRD.md` jadi index produk plus penunjuk epik aktif. `/agents` mengerjakan satu epik per jalan (KLIEN: Athena → Hexa → Dina → Frans → Vika; PRIBADI: Hexa → Dina, persona lain hanya bila perlu; Satria dilewati karena PRD epik sudah ada), dan memperbarui tabel pipeline epik di roadmap setelah tiap fase serta menandai epik `done` setelah audit terakhir. Saat epik ditutup, entri HANDOFF epik itu pindah ke `specs/handoff/<epic>.md`, jadi `specs/HANDOFF.md` tidak membengkak tanpa batas. `/autor scan` dan `/autor status` melaporkan posisi dan pipeline itu.
 
 Saat scaffold, `/autor new` membuat `CLAUDE.md` proyek (skala, stack, perintah, layout). Athena menambahkan konvensi dari ADR ke file itu, dan persona membaca konvensi stack dari sana.
+
+## Document set
+
+Setiap proyek baru — PRIBADI maupun KLIEN — mendapat document set lengkap: PRD, roadmap, checklist, ADR, design, glossary, README, CHANGELOG, dan `docs/` (architecture, API, testing, deployment, CI, contributing, runbook, security, backup/DR, user guide, UX copy, metrics, support, support tiers). Bentuk tiap file dan owner-nya ada di `autor/docset.md`.
+
+- **Skala mengubah kedalaman, bukan cakupan.** PRIBADI = satu halaman jujur per dokumen; dokumen yang tidak berlaku (CLI tanpa API) tetap dibuat dengan satu baris alasan (`Not applicable: no public API.`), bukan dihapus.
+- **Dokumen selesai berarti isinya ada.** File yang ada tapi kosong atau berisi "TBD" tetap `☐` di `specs/CHECKLIST.md`; tabel Documents mencantumkan tiap file dalam set, jadi file di disk yang tidak ada barisnya (atau sebaliknya) adalah defect.
+- **Satu dokumen, satu pemilik.** Satria mengisi roadmap, metrics, support tiers; Athena ADR, architecture, API, glossary; Hexa UX copy; Dina testing dan security; Frans deployment, CI, runbook, backup/DR; Vika user guide, contributing, support, OpenAPI.
+- **Interogasi lebih dalam.** Tahap PRD adalah percakapan: satu pertanyaan per giliran, dengan jawaban yang direkomendasikan, sampai cabang pengguna, masalah, scope, non-goal, metrik, data, integrasi, auth, kasus tepi, constraint, NFR, dan risiko tertutup — atau ditulis ke **Risks** kalau owner tidak menjawab.
 
 ## Bahasa
 
@@ -100,7 +109,7 @@ Tiga prinsip yang menutup kebiasaan bawaan model, diturunkan dari [andrej-karpat
 
 Dua ide lain diadaptasi dari repo luar dan ditulis ulang: wawancara satu pertanyaan per giliran di `/satria` (`grilling`, [mattpocock/skills](https://github.com/mattpocock/skills), MIT) dan daftar tell UI di `/impeccable` (`taste-skill`, [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill), MIT).
 
-`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 9.8) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
+`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.claude/CLAUDE.md` (isi Master Rules, versi 10.0) sebagai jejak audit: file aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
 
 Kredit tambahan: bagian `## Review focus` di ADR Athena berasal dari `writing-plans` di [obra/superpowers](https://github.com/obra/superpowers) (MIT).
 

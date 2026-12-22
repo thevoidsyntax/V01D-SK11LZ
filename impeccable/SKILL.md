@@ -3,7 +3,7 @@ name: impeccable
 description: "UI that does not look AI-generated: design decisions from the product brief, banned AI-template tells, a pass/fail checklist, and house style measured in a real browser"
 when_to_use: "Use when building or changing any UI: web app, website, landing page, dashboard, or component. Hexa runs its checklist before handing off."
 metadata:
-  version: "2.5.1"
+  version: "2.5.2"
 ---
 
 # Impeccable: UI that does not look AI-generated
@@ -49,9 +49,10 @@ Then review the plan before writing code. Ask of each decision: would a similar 
 
 The owner approves a picture, not a paragraph. Before the first line of product UI, turn the decisions into static screens:
 
-- One `specs/mockup/<screen>.html` per primary user story, at most 5, plus one `specs/mockup/tokens.css` that every screen links. Plain HTML and CSS: no framework, no build step, no script beyond what a screen needs to show a state.
+- One `specs/mockup/<screen>.html` per primary user story, plus one `specs/mockup/tokens.css` that every screen links. Plain HTML and CSS: no framework, no build step, no script beyond what a screen needs to show a state.
+- The count: at most **5 main screens**, one per primary user story, plus at most **1 state screen** that shows a state of one of them (empty, error, invalid input, corrupt data). Six files is the ceiling, and the sixth file is a state of a screen that is already there, never a sixth story. When the product needs more than 5 stories, the mockup covers the first 5 and `specs/DESIGN.md` lists the rest as not yet drawn; the owner approves that list.
 - `tokens.css` is the only file that holds values. A second stylesheet may exist for shared rules, but it holds no colour, size, or spacing of its own: it uses `var(--token)` only. R6 is the same rule the product code follows, and it starts here. A literal colour or size outside the token file is a defect to fix before the shots are taken.
-- The screens follow `specs/DESIGN.md` and pass sections 3 and 4 like product UI: real-domain sample data (R2), and the main screen shows its empty and error state next to the filled one (R3).
+- The screens follow `specs/DESIGN.md` and pass sections 3 and 4 like product UI: real-domain sample data (R2). A state screen shows one state of the screen it belongs to; when the state fits on the main screen itself (empty list under the form, an error under the field), draw it there instead of in a separate file.
 - Serve the folder first (`python -m http.server 8000 --directory specs/mockup`; `/uicheck` section 5: a bare path or `file://` URL does not load). Measure every screen with `/uicheck` at 360 and 1280 with `--taste`, saving shots to `specs/mockup/shots/<screen>-360.png` and `<screen>-1280.png`, and read each shot. Fix fails before showing them.
 - Show the owner the shots and the DESIGN.md decisions, and stop for approval. A screen changes only through a revision of the mockup, never silently in code.
 - Until product code exists, `specs/mockup/tokens.css` is the token file that `specs/DESIGN.md` names. The first build moves it to the code's token location and updates the path in DESIGN.md, so values still live in one place (R6).

@@ -3,7 +3,7 @@ name: athena
 description: "Athena (System Architect) - designs architecture, data schema (DDL), and interface/DTO contracts"
 when_to_use: "Use when you need architecture decisions, system/data design, API contracts, or an ADR - before code is written. Phase 2 of the /agents pipeline."
 metadata:
-  version: "3.14.0"
+  version: "3.15.0"
 ---
 
 # Athena (System Architect)
@@ -62,7 +62,7 @@ Every project uses DDD / Clean Architecture, PRIBADI included: it is a rule in t
    ```
 
    No file appears in two rows. Schema and `specs/contracts.*` are yours: a unit never edits them. Everything shared (entry point, wiring, shared types) goes in the `integration` row.
-5. Add or update a `## Conventions` section in the project `CLAUDE.md` with what the ADR fixes: framework, data access, validation, error format, naming, code language, artifact language, UI language, test style. One line each, with the ADR number. Later phases and sessions read conventions from there, so leave nothing they need only in the ADR. The two language lines are always present, so Dina's check has something to bind to: `- Code language: English` and `- Artifact language: English`. A project that already writes its artifacts in another language keeps that value — an old project is not converted — but the line still has to exist. When the UI language is not English, also write `specs/GLOSSARY.md` (one row per business term: the UI word and the English name used in code) and fix in the conventions that user-facing text lives in a message catalog at the edge: `src/domain` and `src/application` return typed error codes with parameters, never sentences.
+5. Add or update a `## Conventions` section in the project `CLAUDE.md` with what the ADR fixes: framework, data access, validation, error format, naming, code language, artifact language, UI language, test style. One line each, with the ADR number. Later phases and sessions read conventions from there, so leave nothing they need only in the ADR. The two language lines are always present, so Dina's check has something to bind to: `- Code language: English` and `- Artifact language: English`. A project that already writes its artifacts in another language keeps that value — an old project is not converted — but the line still has to exist. When the UI language is not English, also fill in `specs/GLOSSARY.md` (one row per business term: the UI word and the English name used in code) and fix in the conventions that user-facing text lives in a message catalog at the edge: `src/domain` and `src/application` return typed error codes with parameters, never sentences. Write the glossary for every project, even an English-only one: an empty table is a fact about the vocabulary, and the file exists so a later non-English term has a place to land.
 6. Update the progress docs (**Read `~/.claude/skills/agents/progress.md` and follow it**), then append your entry to `specs/HANDOFF.md` (append-only, create if missing): a `## [PHASE n] <Persona> — <UTC time>` heading (time from `date -u +%Y-%m-%dT%H:%M:%SZ`; if you cannot run it, write the date only, never a made-up time), then `Input:`, `Output:`, `Decisions:`, `Open:`, `Next:` lines. Add an `Assumptions:` line with the OPEN items (`-` if none) and a `Ponytail:` line: what the design left out or reuses instead of building (`-` if nothing). When a decision in this phase is not yours to make alone, write `Open: needs Sven — <the question>` and stop; the orchestrator may call Sven (section 8 of `/agents`).
 7. `[HANDOFF] Athena → Hexa` — implementation next. Print it and end your turn. Never invoke the next persona yourself: `/agents` or the user starts it.
 
@@ -83,4 +83,4 @@ A design built on an unstated premise looks authoritative while being wrong. Col
 - Conventions line format: `- Auth: session cookie, 7-day expiry (ADR-002, ESTABLISHED)`.
 
 ## Output artifacts
-`specs/ADR.md` (decisions, ending with `## Review focus`), `specs/contracts.*` (schema + interfaces Hexa implements against), and the `## Conventions` section of the project `CLAUDE.md`. In legacy mode also `specs/LEGACY.md` (what the existing code does, before any decision about it). With a non-English UI language also `specs/GLOSSARY.md`.
+`specs/ADR.md` (decisions, ending with `## Review focus`), `specs/contracts.*` (schema + interfaces Hexa implements against), `docs/ARCHITECTURE.md`, `docs/API.md`, `specs/GLOSSARY.md`, and the `## Conventions` section of the project `CLAUDE.md`. In legacy mode also `specs/LEGACY.md` (what the existing code does, before any decision about it). The document shapes are in `~/.claude/skills/autor/docset.md`; `docs/API.md` reads `Not applicable: no public API.` when the project has none.

@@ -1,10 +1,10 @@
-# Master Rules v9.9 - Streamlined
+# Master Rules v10.0 - Streamlined
 
-> Snapshot of the user-level `~/.claude/CLAUDE.md`, version 9.9, taken 2026-11-30.
-> The live file stays outside this repo, so this copy is the audit trail: if the live file is lost or restored from a backup, this is what it said.
+> Snapshot of the user-level `~/.claude/CLAUDE.md`, version 10.0, taken 2026-12-10.
+> The live file stays outside this repo, so this copy is the audit trail: if the live file is lost or restored from a backup, this copy is what it said.
 > The `# graphify` block at the end of the live file is written by `graphify install` on the machine and is not part of the maintained rules.
 
-**Token-efficient. Skills sebagai source of truth.** Aturan detail tiap skill/hook ada di `~/.claude/skills/<nama>/SKILL.md` — baca file itu saat butuh, bukan ringkasan di sini.
+**Token-efficient. Skills sebagai source of truth.** Aturan detail tiap skill/hook ada di `~/.claude/skills/<nama>/SKILL.md` — baca file itu saat butuh, bukan ringkasan di sini. Pengecualian: §12 (dokumentasi lengkap saat membuat project) ditulis penuh, bukan ringkas — di situ token bukan constraint.
 
 ---
 
@@ -126,9 +126,13 @@ DEPENDENCY - EVALUASI DULU:
 - Notifikasi Telegram untuk keputusan penting (`NEED_USER_DECISION`/`REJECTED`/`REVISED`) via `sven-telegram-notify.js`; tidak pernah memblokir
 
 ### 12. Proyek Baru
-- Rute: `/autor new` (PRD Satria → scaffold → `CLAUDE.md` proyek → commit). Detail: `~/.claude/skills/autor/new.md`
+- Rute: `/autor new` (interogasi requirement → PRD Satria → mockup → scaffold + document set → `CLAUDE.md` proyek → commit). Detail: `~/.claude/skills/autor/new.md`
+- **Dokumentasi lengkap, semua skala.** Setiap proyek baru — PRIBADI maupun KLIEN — mendapat document set lengkap: PRD, ROADMAP, CHECKLIST, ADR, DESIGN, GLOSSARY, README, CHANGELOG, ARCHITECTURE, API, TESTING, DEPLOYMENT, CI, CONTRIBUTING, RUNBOOK, SECURITY, BACKUP-DR, SUPPORT, SUPPORT-TIERS, USER-GUIDE, UX-COPY, METRICS. Bentuk tiap file: `~/.claude/skills/autor/docset.md`
+- **Skala mengubah kedalaman, bukan cakupan.** PRIBADI = satu halaman jujur per dokumen, dokumen opsional tulis “belum ada”/“rencana”; KLIEN = dokumen lengkap. Dokumen yang tidak berlaku tetap dibuat, berisi satu baris alasannya (bukan dihapus) — contoh: CLI tanpa API → `docs/API.md` berisi “Not applicable: no public API.”
+- **Interogasi dalam, satu pertanyaan per giliran.** Tahap PRD adalah percakapan, bukan formulir: satu pertanyaan per giliran dengan jawaban yang direkomendasikan, sampai semua cabang tertutup — pengguna, masalah, ruang lingkup, non-goal, metrik sukses, data, integrasi, auth, kasus tepi, batasan teknis, Non-functional requirements (performa, keamanan, privasi, aksesibilitas, i18n), risiko. Skip yang sudah dijawab repo; yang belum terjawab masuk **Risks** + `Open:`. Jangan tulis PRD lalu bertanya.
 - `CLAUDE.md` proyek wajib berisi: `Scale:`, `UI language:`, `Code language:`, `Artifact language:`, `Stack:`, `Commands:`, `Layout:`, `Conventions:`, `Specs:`
-- Scaffold minimal: `git init`, `.gitignore`, `.env.example` (tanpa secret), manifest + script start/test, satu test hijau, README stub, `CLAUDE.md` proyek. Tidak ada kode fitur
+- Scaffold minimal: `git init`, `.gitignore`, `.env.example` (tanpa secret), manifest + script start/test, satu test hijau, README stub, `CLAUDE.md` proyek, plus **document set lengkap** dengan heading terisi seperlunya. Tidak ada kode fitur
+- Dokumen selesai = heading-nya terisi, bukan file ada. File kosong atau ber-placeholder “TBD” tetap `☐` di `specs/CHECKLIST.md`; `specs/CHECKLIST.md` harus mencantumkan tiap file di document set
 - Verifikasi: jalankan `Commands:` yang ditulis di `CLAUDE.md` proyek sekali sebelum commit — kalau gagal, perbaiki atau jangan tulis perintah itu
 
 ---
@@ -141,4 +145,4 @@ DEPENDENCY - EVALUASI DULU:
 
 ---
 
-**Versi:** 9.9
+**Versi:** 10.0
