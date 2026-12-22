@@ -25,6 +25,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const { scanCode } = require('./destructive-guard.js');
+const { scanTokens, nestedCode } = require('./ask-on-git-push.js');
 
 const HOOKS_DIR = process.env.SVEN_HOOKS_DIR || path.join(os.homedir(), '.claude', 'hooks');
 const LOG_DIR = process.env.SVEN_LOG_DIR || path.join(os.homedir(), '.claude', 'logs');
@@ -61,19 +62,25 @@ function log(line) {
 // --------------------------------------------------------------- irreversible commands
 
 const SQL_DESTRUCTIVE = /\b(drop\s+(table|database|schema)|truncate\s+table)\b/i;
+const SQL_CLIENTS = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'sqlcmd', 'cockroach', 'clickhouse-client', 'duckdb']);
+const TOKEN_MENTION = /\.sven-approved/i;
+
+// `./bin/rails`, `C:\tools\psql.exe` and `rails` are the same command.
+const baseName = (s) => String(s).toLowerCase().split(/[\\/]/).pop().replace(/\.exe$/, '');
 
 // Package runners execute another program: `npx prisma migrate reset` is `prisma migrate reset`.
 function unwrapRunner(name, args) {
   let rest;
   if (['npx', 'pnpx', 'bunx'].includes(name)) rest = args;
   else if (['npm', 'pnpm', 'yarn', 'bun'].includes(name) && ['exec', 'dlx', 'x'].includes(String(args[0]).toLowerCase())) rest = args.slice(1);
+  else if (name === 'bundle' && String(args[0]).toLowerCase() === 'exec') rest = args.slice(1);
   else return null;
   const i = rest.findIndex((x) => !String(x).startsWith('-'));
   return i === -1 ? null : { name: String(rest[i]), args: rest.slice(i + 1) };
 }
 
 function classifyCommand(inv, depth = 0) {
-  const name = inv.name;
+  const name = baseName(inv.name);
   const args = inv.args;
   const inner = depth < 3 ? unwrapRunner(name, args) : null;
   if (inner) return classifyCommand(inner, depth + 1);
@@ -81,6 +88,27 @@ function classifyCommand(inv, depth = 0) {
 
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(name) && a[0] === 'publish') {
     return `${name} publish pushes a package to a registry; an unpublish does not undo it`;
+  }
+  if (['npm', 'pnpm', 'yarn'].includes(name) && a[0] === 'unpublish') {
+    return `${name} unpublish removes a released version that others may depend on, and the version number cannot be reused`;
+  }
+  if (name === 'dropdb') {
+    return 'dropdb deletes the database and every row in it';
+  }
+  if ((name === 'rails' || name === 'rake') && a.some((x) => /^db:(drop|reset)(:|$)/.test(x))) {
+    return `${name} db:drop and db:reset delete the database and its data`;
+  }
+  if (name === 'php' && baseName(a[0] || '') === 'artisan' && ['migrate:fresh', 'migrate:reset', 'db:wipe'].includes(a[1])) {
+    return `php artisan ${a[1]} drops the tables and the data in them`;
+  }
+  if (name === 'supabase' && a[0] === 'db' && a[1] === 'reset') {
+    return 'supabase db reset drops the database and replays every migration';
+  }
+  if (name === 'terraform') {
+    const sub = a.find((x) => !x.startsWith('-'));
+    if (sub === 'destroy' || (sub === 'apply' && a.some((x) => x === '-destroy' || x === '--destroy'))) {
+      return 'terraform destroy tears down the managed infrastructure and the data on it';
+    }
   }
   if (name === 'docker' || name === 'docker-compose') {
     let rest = a;
@@ -112,19 +140,44 @@ function classifyCommand(inv, depth = 0) {
   if (name === 'railway' && a[0] === 'up') {
     return 'railway up deploys to production';
   }
-  if (name === 'fly' && a[0] === 'deploy') {
-    return 'fly deploy publishes a release to production';
+  if ((name === 'fly' || name === 'flyctl') && a[0] === 'deploy') {
+    return `${name} deploy publishes a release to production`;
+  }
+  if (name === 'netlify' && a[0] === 'deploy' && a.some((x) => x.startsWith('--prod') || x === '-p')) {
+    return 'netlify deploy --prod deploys to production';
+  }
+  if (name === 'firebase' && a[0] === 'deploy') {
+    return 'firebase deploy publishes to the live project';
+  }
+  if (name === 'wrangler' && (a[0] === 'deploy' || a[0] === 'publish')) {
+    return `wrangler ${a[0]} deploys the worker to production`;
   }
   return null;
 }
 
+// Text outside quotes, heredoc bodies and here-strings, including code handed to a nested shell.
+function unquotedCode(code, depth = 0) {
+  if (depth > 3) return '';
+  const toks = scanTokens(code);
+  const own = toks.filter((t) => !t.quoted).map((t) => t.t).join(' ');
+  return [own, ...nestedCode(toks).map((c) => unquotedCode(c, depth + 1))].join('\n');
+}
+
+// A SQL client reads its quoted args, heredoc and here-string as SQL; anywhere else they are prose.
+// Known limit: SQL inside another language's string (python -c "...execute('DROP TABLE x')") is not seen.
+function runsDestructiveSql(command, invocations) {
+  const sqlClient = invocations.some((inv) => [inv.name, ...inv.args].some((x) => SQL_CLIENTS.has(baseName(x))));
+  return SQL_DESTRUCTIVE.test(sqlClient ? command : unquotedCode(command));
+}
+
 function irreversibleReasons(command) {
   const reasons = [];
-  for (const inv of scanCode(command)) {
+  const invocations = scanCode(command);
+  for (const inv of invocations) {
     const why = classifyCommand(inv);
     if (why && !reasons.includes(why)) reasons.push(why);
   }
-  if (SQL_DESTRUCTIVE.test(command)) {
+  if (runsDestructiveSql(command, invocations)) {
     reasons.push('a DROP or TRUNCATE statement destroys the table and its rows');
   }
   return reasons;
@@ -152,8 +205,12 @@ function criticalFileReason(filePath) {
   if (base.startsWith('docker-compose')) return 'it defines the service topology';
   if (base === 'schema.prisma') return 'it is the database schema';
   if (base === 'claude.md') return 'it is the project instruction file every agent reads';
+  if (base === '.sven-approved.json') return 'it is the approval token, and the owner signs off, not the model';
   const dot = parts.indexOf('.claude');
   if (dot !== -1 && parts[dot + 1] === 'skills') return 'it is a skill file every persona reads, in every project';
+  const underClaude = (dir) => parts.some((p, i) => p === '.claude' && parts[i + 1] === dir);
+  if (underClaude('hooks')) return 'it is a live hook that enforces these gates';
+  if (underClaude('channels')) return 'it controls who reaches the Telegram channel and where notifications go';
   if (parts.includes('migrations')) return 'it changes the database schema history';
   if (parts.includes('auth') || parts.includes('middleware') || base.startsWith('middleware.')) {
     return 'it sits on the authentication or request path';
@@ -180,7 +237,7 @@ function readToken() {
 function tokenMatches(token, mtime, actionHash, sessionId) {
   if (!token || typeof token.action_hash !== 'string') return false;
   if (token.action_hash !== actionHash) return false;
-  if (token.session_id && sessionId && token.session_id !== sessionId) return false;
+  if (!token.session_id || !sessionId || token.session_id !== sessionId) return false;
   const now = Date.now();
   if (token.expires_at && Number.isFinite(Date.parse(token.expires_at)) && Date.parse(token.expires_at) < now) {
     return false;
@@ -418,8 +475,13 @@ function handle(input) {
   let decision = null;
   let reason = '';
   if (tool === 'Bash' || tool === 'PowerShell') {
-    const reasons = irreversibleReasons(String(input.tool_input?.command || ''));
+    const command = String(input.tool_input?.command || '');
+    const reasons = irreversibleReasons(command);
     if (reasons.length) { decision = 'deny'; reason = reasons.join('. '); }
+    else if (TOKEN_MENTION.test(command)) {
+      decision = 'ask';
+      reason = 'This command touches the Sven approval token (.sven-approved.json), and the owner signs off, not the model.';
+    }
   } else {
     const why = criticalFileReason(input.tool_input?.file_path);
     if (why) { decision = 'ask'; reason = `This edits ${normalizedPath(input.tool_input.file_path)}, and ${why}.`; }

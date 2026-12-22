@@ -26,11 +26,12 @@ function fixture(block) {
   return dir;
 }
 
+// The hook only trusts PRECOMMIT_CHECK_ROOT; by default the session cwd is the trusted root.
 function run(cwd, command, env = {}) {
   const r = spawnSync('node', [HOOK], {
     input: JSON.stringify({ tool_name: 'Bash', cwd, tool_input: { command } }),
     encoding: 'utf8',
-    env: { ...process.env, ...env },
+    env: { ...process.env, PRECOMMIT_CHECK_ROOT: cwd, ...env },
   });
   let json = null;
   try { json = JSON.parse(r.stdout); } catch {}
@@ -74,7 +75,17 @@ test('the checks run from the repo root', () => {
 test('git -C <dir> commit checks that dir, not the session cwd', () => {
   const dir = fixture('echo problem');
   const elsewhere = fixture(null);
-  assert.ok(denied(run(elsewhere, `git -C "${dir}" commit -m "fix: y"`)));
+  assert.ok(denied(run(elsewhere, `git -C "${dir}" commit -m "fix: y"`, { PRECOMMIT_CHECK_ROOT: dir })));
+});
+
+test('a repo that is not the trusted root never runs its SKILL.md block', () => {
+  const marker = path.join(tmp, `marker${seq + 1}`);
+  const dir = fixture(`touch "${marker.replace(/\\/g, '/')}"; echo problem`);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+  spawnSync('git', ['-C', dir, 'add', 'a.txt']);
+  const r = run(dir, COMMIT, { PRECOMMIT_CHECK_ROOT: fixture(null) });
+  assert.ok(silent(r), `hook spoke for an untrusted repo: ${r.out}`);
+  assert.ok(!fs.existsSync(marker), 'untrusted SKILL.md block was executed');
 });
 
 test('PRECOMMIT_CHECK=off disables the hook', () => {

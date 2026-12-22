@@ -105,9 +105,70 @@ test('the same text is read differently depending on the shell', () => {
   assert(silent(run('rm -rf build', 'PowerShell')));
 });
 
-test('Remove-Item without both -Recurse and -Force is untouched', () => {
+test('Remove-Item -Recurse without -Force asks the user (no prompt in a non-interactive session)', () => {
+  assert.strictEqual(decision(run('Remove-Item build -Recurse', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('Remove-Item -Path build -Recurse', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('ri build -r', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('rd build -rec', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('del build -Recurse', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('erase build -Recurse', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('rm build -Recurse', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('rmdir build -Recurse', 'PowerShell')), 'ask');
+  assert.strictEqual(decision(run('Remove-Item build -Recurse:$true', 'PowerShell')), 'ask');
+});
+
+test('Remove-Item without -Recurse is untouched', () => {
   assert(silent(run('Remove-Item build.txt', 'PowerShell')));
+  assert(silent(run('Remove-Item file.txt', 'PowerShell')));
   assert(silent(run('Remove-Item build -Force', 'PowerShell')));
+  assert(silent(run('Get-ChildItem -Recurse', 'PowerShell')));
+  assert(silent(run('git commit -m "Remove-Item -Recurse docs"', 'PowerShell')));
+  assert(silent(run('git commit -m "Remove-Item -Recurse docs"', 'Bash')));
+});
+
+test('cmd.exe recursive rmdir/rd /s asks the user, on either shell', () => {
+  for (const shell of ['Bash', 'PowerShell']) {
+    assert.strictEqual(decision(run('rmdir /s /q dir', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('rd /s dir', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('rmdir /S dir', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('rd /s/q dir', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('del /s /q *.log', shell)), 'ask', shell);
+  }
+});
+
+test('code handed to cmd /c or /k is scanned, quoted or not', () => {
+  for (const shell of ['Bash', 'PowerShell']) {
+    assert.strictEqual(decision(run('cmd /c rmdir /s /q dir', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('cmd.exe /c "rd /s /q dir"', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('CMD /C rd /S dir', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('cmd /k "rmdir /s /q dir"', shell)), 'ask', shell);
+    assert.strictEqual(decision(run('cmd /d /c "git reset --hard"', shell)), 'ask', shell);
+  }
+  // Git Bash spells the switch //c to stop MSYS path conversion.
+  assert.strictEqual(decision(run('cmd //c "rd /s /q dir"', 'Bash')), 'ask');
+});
+
+test('a cmd rmdir without /s, or a mention of one, is untouched', () => {
+  assert(silent(run('rmdir dir')));
+  assert(silent(run('rd /q dir', 'PowerShell')));
+  assert(silent(run('echo "rmdir /s"')));
+  assert(silent(run('echo "rmdir /s"', 'PowerShell')));
+  assert(silent(run('cmd /c echo rmdir /s dir')));
+  assert(silent(run('cmd /c dir /s')));
+});
+
+test('find -delete and find -exec rm ask the user', () => {
+  assert.strictEqual(decision(run("find . -name '*.tmp' -delete")), 'ask');
+  assert.strictEqual(decision(run('find build -type f -exec rm {} \\;')), 'ask');
+  assert.strictEqual(decision(run('find . -exec rm -rf {} +')), 'ask');
+  assert.strictEqual(decision(run('find /tmp/x -execdir rm {} \\;')), 'ask');
+  assert.strictEqual(decision(run('find . -exec /bin/rm {} +')), 'ask');
+});
+
+test('find without -delete or -exec rm is untouched', () => {
+  assert(silent(run("find . -name '*.js'")));
+  assert(silent(run('find . -type f -exec grep -l foo {} +')));
+  assert(silent(run('echo "find . -delete"')));
 });
 
 test('git global options ahead of a destructive subcommand are denied', () => {

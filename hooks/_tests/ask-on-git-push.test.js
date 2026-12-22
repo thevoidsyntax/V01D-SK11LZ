@@ -70,6 +70,16 @@ test('code passed to a shell or eval is still scanned', () => {
   assert.strictEqual(decision(run('bash -lc "git push"')), 'ask');
 });
 
+test('code passed to cmd /c or /k is still scanned', () => {
+  assert.strictEqual(decision(run('cmd /c git push')), 'ask');
+  assert.strictEqual(decision(run('cmd.exe /c "git push origin main"')), 'ask');
+  assert.strictEqual(decision(run('cmd /c git -C x push')), 'deny');
+  assert.strictEqual(decision(run('CMD /K "git -C x push"')), 'deny');
+  assert.strictEqual(decision(run('cmd //c "git -C x push"')), 'deny');
+  assert(silent(run('cmd /c echo git push')));
+  assert(silent(run('cmd /c git commit -m "git -C x push"')));
+});
+
 test('a wrapper command still exposes the push', () => {
   assert.strictEqual(decision(run('sudo git push')), 'ask');
   assert.strictEqual(decision(run('env GIT_SSH_COMMAND=ssh git push')), 'ask');
