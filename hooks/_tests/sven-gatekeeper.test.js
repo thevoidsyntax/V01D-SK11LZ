@@ -212,6 +212,38 @@ test('SQL is denied only when it is run as SQL', () => {
   assert(silent(ps), 'PowerShell here-string');
 });
 
+test('a shell command that writes to a live hook or a skill file asks', () => {
+  for (const cmd of [
+    'cp t.js ~/.claude/hooks/sven-gatekeeper.js',
+    'cp t.js "$HOME/.claude/hooks/destructive-guard.js"',
+    'cp t.js /c/Users/VoidSyntax/.claude/skills/hexa/SKILL.md',
+    'echo x > ~/.claude/hooks/sven-gatekeeper.js',
+    'echo x >> ~/.claude/skills/agents/SKILL.md',
+    'tee ~/.claude/hooks/sven-gatekeeper.js',
+    'mv a.js ~/.claude/hooks/sven-gatekeeper.js',
+    'Set-Content $HOME/.claude/hooks/sven-gatekeeper.js x',
+    'Out-File $HOME/.claude/skills/hexa/SKILL.md x',
+  ]) {
+    const r = run({ session_id: 's1', tool_name: 'Bash', tool_input: { command: cmd } });
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /hook|skill/i, cmd);
+  }
+});
+
+test('reading a hook file, and writing elsewhere, pass silently', () => {
+  for (const cmd of [
+    'cat ~/.claude/hooks/sven-gatekeeper.js',
+    'grep -rn hook ~/.claude/hooks/',
+    'node ~/.claude/hooks/handover.js',
+    'cp a.js /tmp/a.js',
+    'mv a.js b.js',
+    'echo x > notes.md',
+    'npm test',
+  ]) {
+    assert(silent(run(bash(cmd))), cmd);
+  }
+});
+
 test('more irreversible deploys, unpublishes and database wipes are denied', () => {
   for (const cmd of [
     'flyctl deploy',

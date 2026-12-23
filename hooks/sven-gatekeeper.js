@@ -183,6 +183,81 @@ function irreversibleReasons(command) {
   return reasons;
 }
 
+// A shell command can write to a live hook or a skill file without ever being a Write tool
+// call, so the permission layer sees only the command name. The same critical-file rules
+// therefore apply to the target of a write.
+const WRITE_COMMANDS = new Set(['cp', 'mv', 'tee', 'install', 'rsync', 'scp']);
+const WRITE_COMMANDS_ALL_TARGETS = new Set(['tee', 'set-content', 'out-file', 'add-content', 'copy-item', 'move-item']);
+
+// ~, $HOME and %USERPROFILE% are the same home directory, written three ways.
+function expandHome(p) {
+  const home = os.homedir();
+  return String(p).replace(/\$\{HOME\}|\$HOME|%USERPROFILE%/gi, home).replace(/^~(?=$|[\\/])/, home);
+}
+
+// The paths a shell command writes to: the target of a copy or a move, every file of a
+// tee, and the destination of a redirection. The text outside quotes is used, so a '>' in
+// a commit message stays prose.
+function shellWriteTargets(command) {
+  const out = [];
+  for (const inv of scanCode(command)) {
+    const name = baseName(inv.name);
+    const args = inv.args.filter((a) => !String(a).startsWith('-'));
+    if (!args.length) continue;
+    if (WRITE_COMMANDS_ALL_TARGETS.has(name)) out.push(...args);
+    else if (WRITE_COMMANDS.has(name)) out.push(args[args.length - 1]);
+  }
+  const text = unquotedCode(command);
+  const re = /(?:^|\s)>>?\s*([^\s;|&>]+)/g;
+  let m;
+  while ((m = re.exec(text)) !== null) out.push(m[1]);
+  return out;
+}
+
+// Why a shell write matters, in the words of the file it lands on. A shell target is read
+// as written, not resolved against the working directory: `mv a.js b.js` says nothing about
+// where b.js lands, and resolving it against a repo would make every file in the repo
+// critical.
+function criticalShellPathReason(raw) {
+  let p = expandHome(String(raw).trim().replace(/^["']|["']$/g, ''));
+  if (!p) return null;
+  p = p.replace(/\\/g, '/').toLowerCase();
+  // The Git Bash spelling of a Windows path: /c/Users/name/file
+  const drive = /^\/([a-z])\/(.*)$/.exec(p);
+  if (drive) p = `${drive[1]}:/${drive[2]}`;
+
+  const parts = p.split('/').filter(Boolean);
+  const base = parts[parts.length - 1] || '';
+  const has = (dir) => parts.some((x, i) => x === '.claude' && parts[i + 1] === dir);
+
+  if (base === '.env' || (base.startsWith('.env.') && base !== '.env.example')) return 'it holds credentials';
+  if (base.startsWith('dockerfile')) return 'it defines the image build';
+  if (base.startsWith('docker-compose')) return 'it defines the service topology';
+  if (base === 'schema.prisma') return 'it is the database schema';
+  if (base === 'claude.md') return 'it is the project instruction file every agent reads';
+  if (base === '.sven-approved.json') return 'it is the approval token, and the owner signs off, not the model';
+  if (has('skills')) return 'it is a skill file every persona reads, in every project';
+  if (has('hooks')) return 'it is a live hook that enforces these gates';
+  if (has('channels')) return 'it controls who reaches the Telegram channel and where notifications go';
+  if (parts.includes('migrations')) return 'it changes the database schema history';
+  if (parts.includes('auth') || parts.includes('middleware') || base.startsWith('middleware.')) {
+    return 'it sits on the authentication or request path';
+  }
+  if (parts.includes('.claude') && (base === 'settings.json' || base === 'settings.local.json')) {
+    return 'it changes what Claude Code is allowed to do';
+  }
+  return null;
+}
+
+// Why a shell write matters: the first target that lands on a critical file.
+function criticalWriteReason(command) {
+  for (const raw of shellWriteTargets(command)) {
+    const why = criticalShellPathReason(raw);
+    if (why) return why;
+  }
+  return null;
+}
+
 // --------------------------------------------------------------- critical files
 
 function normalizedPath(p) {
@@ -481,6 +556,9 @@ function handle(input) {
     else if (TOKEN_MENTION.test(command)) {
       decision = 'ask';
       reason = 'This command touches the Sven approval token (.sven-approved.json), and the owner signs off, not the model.';
+    } else {
+      const why = criticalWriteReason(command);
+      if (why) { decision = 'ask'; reason = `This command writes to a file ${why}.`; }
     }
   } else {
     const why = criticalFileReason(input.tool_input?.file_path);
