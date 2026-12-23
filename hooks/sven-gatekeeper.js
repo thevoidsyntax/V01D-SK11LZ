@@ -253,7 +253,7 @@ function criticalShellPathReason(raw) {
 function criticalWriteReason(command) {
   for (const raw of shellWriteTargets(command)) {
     const why = criticalShellPathReason(raw);
-    if (why) return why;
+    if (why) return { target: String(raw).trim(), why };
   }
   return null;
 }
@@ -557,8 +557,8 @@ function handle(input) {
       decision = 'ask';
       reason = 'This command touches the Sven approval token (.sven-approved.json), and the owner signs off, not the model.';
     } else {
-      const why = criticalWriteReason(command);
-      if (why) { decision = 'ask'; reason = `This command writes to a file ${why}.`; }
+      const hit = criticalWriteReason(command);
+      if (hit) { decision = 'ask'; reason = `This command writes to ${hit.target}, and ${hit.why}.`; }
     }
   } else {
     const why = criticalFileReason(input.tool_input?.file_path);

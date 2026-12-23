@@ -226,7 +226,7 @@ test('a shell command that writes to a live hook or a skill file asks', () => {
   ]) {
     const r = run({ session_id: 's1', tool_name: 'Bash', tool_input: { command: cmd } });
     assert.strictEqual(decision(r), 'ask', cmd);
-    assert.match(reasonOf(r), /hook|skill/i, cmd);
+    assert.match(reasonOf(r), /^This command writes to \S+, and it is a (live hook|skill file)/, cmd);
   }
 });
 
