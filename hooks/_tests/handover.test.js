@@ -126,6 +126,24 @@ test('SessionStart says so when no snapshot exists', () => {
   assert.match(r.out, /belum ada snapshot/);
 });
 
+test('the snapshot follows the directory the session started in, not where the cwd moved', () => {
+  const env = { HANDOVER_STATE_DIR: path.join(root, 'state-dir') };
+  const home = project('start-here');
+  const other = project('moved-here');
+  run({ hook_event_name: 'SessionStart', cwd: home.dir, session_id: 'sess-1' }, env);
+  run({ hook_event_name: 'Stop', cwd: other.dir, session_id: 'sess-1' }, env);
+  assert.ok(fs.existsSync(home.state), 'the snapshot lands where the session started');
+  assert.ok(!fs.existsSync(other.state), 'nothing is written where the cwd moved to');
+
+  // A clear or a compact fires SessionStart again from wherever the cwd is; the start stays.
+  run({ hook_event_name: 'SessionStart', cwd: other.dir, session_id: 'sess-1' }, env);
+  run({ hook_event_name: 'Stop', cwd: other.dir, session_id: 'sess-1' }, env);
+  assert.ok(!fs.existsSync(other.state), 'a later SessionStart of the same session keeps the start directory');
+
+  const next = run({ hook_event_name: 'SessionStart', cwd: home.dir, session_id: 'sess-2' }, env);
+  assert.match(next.out, /===== HANDOVER/, 'the next session reads what the last Stop wrote');
+});
+
 test('UserPromptSubmit warns above the context threshold and stays silent below it', () => {
   const p = project('size', { transcript: [assistant(500, 600)] });
   const loud = run({ hook_event_name: 'UserPromptSubmit', cwd: p.dir, transcript_path: p.transcriptPath }, { HANDOVER_CONTEXT_WARN: '1000' });

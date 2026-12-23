@@ -5,7 +5,9 @@
 //                  steps" of specs/RESUME.md, the last test run, the size of
 //                  the context. The file is rewritten every turn, so it is
 //                  never stale: a session that dies on an API error leaves
-//                  the next session a ready-made starting point.
+//                  the next session a ready-made starting point. It goes to
+//                  the repo the session started in, not the one the cwd
+//                  moved to, because that is where SessionStart reads it.
 // SessionStart     prints that snapshot, so a new session is oriented before
 //                  the first word is typed.
 // UserPromptSubmit prints one warning line when the context passed the size
@@ -123,6 +125,32 @@ function readIf(file) {
   try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
 }
 
+// The directory the session started in. The cwd moves with every `cd` that succeeds, so a Stop
+// that wrote to the cwd's repo scattered snapshots over every repo the session visited, while
+// SessionStart reads from where the next session starts. The first SessionStart of a session
+// records its cwd; a clear or a compact fires SessionStart again and keeps the first one.
+function startMarker(sessionId) {
+  const dir = process.env.HANDOVER_STATE_DIR || path.join(os.homedir(), '.claude', 'state');
+  return path.join(dir, `.cwd-${String(sessionId).replace(/[^\w-]/g, '_')}`);
+}
+
+function recordStart(payload) {
+  if (!payload.session_id || !payload.cwd) return;
+  const marker = startMarker(payload.session_id);
+  if (fs.existsSync(marker)) return;
+  try {
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, payload.cwd);
+  } catch { /* without a marker the cwd is used, as before */ }
+}
+
+function sessionBase(payload) {
+  const cwd = payload.cwd || process.cwd();
+  if (!payload.session_id) return cwd;
+  const recorded = (readIf(startMarker(payload.session_id)) || '').trim();
+  return recorded && fs.existsSync(recorded) ? recorded : cwd;
+}
+
 function snapshot(cwd, transcriptPath) {
   const top = git(cwd, 'rev-parse', '--show-toplevel') || cwd;
   const specs = path.join(top, 'specs');
@@ -202,16 +230,17 @@ function forceHandover(payload, ctx) {
 
 const input = readStdin().then((payload) => {
   const event = payload.hook_event_name || '';
-  const cwd = payload.cwd || process.cwd();
 
   if (event === 'Stop') {
-    const { ctx } = snapshot(cwd, payload.transcript_path);
+    const { ctx } = snapshot(sessionBase(payload), payload.transcript_path);
     forceHandover(payload, ctx);
     return;
   }
 
   if (event === 'SessionStart') {
-    const top = git(cwd, 'rev-parse', '--show-toplevel') || cwd;
+    recordStart(payload);
+    const base = sessionBase(payload);
+    const top = git(base, 'rev-parse', '--show-toplevel') || base;
     const candidates = [
       path.join(top, 'specs', '.state.md'),
       path.join(os.homedir(), '.claude', 'state', path.basename(top) + '.md'),
