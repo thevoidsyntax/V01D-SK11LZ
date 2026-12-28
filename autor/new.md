@@ -58,7 +58,7 @@ Write `README.md` and the project `CLAUDE.md` before the install command: a mani
 The project `CLAUDE.md`:
 
 ```markdown
-# <project> — Claude Code guide
+# <project> — Claude Code and Codex guide
 Scale: <PRIBADI or KLIEN from Step 1b>
 UI language: <language of labels, messages, and copy, from Step 1b>
 Code language: English (identifiers, comments, file names, DB columns, enums, API fields)

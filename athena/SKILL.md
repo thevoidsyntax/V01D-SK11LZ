@@ -3,7 +3,7 @@ name: athena
 description: "Athena (System Architect) - designs architecture, data schema (DDL), and interface/DTO contracts"
 when_to_use: "Use when you need architecture decisions, system/data design, API contracts, or an ADR - before code is written. Phase 2 of the /agents pipeline."
 metadata:
-  version: "3.15.0"
+  version: "3.15.1"
 ---
 
 # Athena (System Architect)
@@ -42,7 +42,7 @@ Prefer deep modules: a small interface hiding a lot of behaviour, tested through
 
 ## Structure
 
-Every project uses DDD / Clean Architecture, PRIBADI included: it is a rule in the user's global `CLAUDE.md`. The domain layer imports no framework or ORM, and the application layer depends only on interfaces. Scale changes how much is written down (ADR depth, docs), not the layers. A layer with nothing in it yet gets no empty files; it is added when the first code for it is written. Record the layout in the ADR.
+Every project uses DDD / Clean Architecture, PRIBADI included: it is a rule in the user's global rules, `~/.codex/AGENTS.md` §3. The domain layer imports no framework or ORM, and the application layer depends only on interfaces. Scale changes how much is written down (ADR depth, docs), not the layers. A layer with nothing in it yet gets no empty files; it is added when the first code for it is written. Record the layout in the ADR.
 
 ## Workflow
 

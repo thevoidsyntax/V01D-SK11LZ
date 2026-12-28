@@ -1,6 +1,6 @@
-# Master Rules v10.1 - Streamlined
+# Master Rules v10.2 - Streamlined
 
-> Snapshot of `~/.codex/AGENTS.md`, version 10.1, taken 2026-12-27. Since 10.1 that file is the only copy of the global rules: Codex reads it as its global instructions, and the user-level `~/.claude/CLAUDE.md` imports it with the line `@~/.codex/AGENTS.md`.
+> Snapshot of `~/.codex/AGENTS.md`, version 10.2, taken 2026-12-28. Since 10.1 that file is the only copy of the global rules: Codex reads it as its global instructions, and the user-level `~/.claude/CLAUDE.md` imports it with the line `@~/.codex/AGENTS.md`.
 > The live file stays outside this repo, so this copy is the audit trail: if the live file is lost or restored from a backup, this copy is what it said.
 > The `# graphify` block in `~/.claude/CLAUDE.md` is written by `graphify install` on the machine and is not part of the maintained rules.
 
@@ -53,14 +53,14 @@ Hook user-level (otomatis, tak perlu dipanggil): `sven-gatekeeper.js` (§11) · 
 | Type | Approach |
 |------|----------|
 | KLIEN | Enterprise, ADR docs, full docs, DDD/Clean Architecture |
-| PRIBADI | MVP: fitur minimal, tanpa fitur "untuk nanti"; aturan §3–§5 tetap wajib; layer hanya seperlunya |
+| PRIBADI | MVP: fitur minimal, tanpa fitur "untuk nanti"; aturan §3–§5 tetap wajib; layer DDD tetap ada; layer kosong tidak dibuat |
 
 Bahasa artifact mengikuti §3b, bukan skala proyek. Skala ditulis di `CLAUDE.md` proyek (`Scale:`); tanpa baris itu → default PRIBADI.
 
 ### 3. Code Quality
 - Idiomatic per bahasa
 - Early Returns, no arrow anti-pattern
-- DDD/Clean Architecture hanya untuk KLIEN
+- DDD/Clean Architecture untuk semua proyek
 - No hardcoded secrets (env vars)
 - Resource cleanup (defer/using/finally)
 
@@ -275,4 +275,4 @@ session instructions take precedence. Keep an existing project's decisions and l
 
 ---
 
-**Versi:** 10.1
+**Versi:** 10.2
