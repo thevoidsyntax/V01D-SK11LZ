@@ -126,7 +126,7 @@ DEPENDENCY - EVALUASI DULU:
 - README untuk setup
 
 ### 11. Sven Gatekeeper & Telegram [Claude Code]
-- Hook `sven-gatekeeper.js`: menolak aksi tak-terpulihkan (publish, migrate reset, force push, DROP/TRUNCATE, deploy prod) dan meminta konfirmasi sebelum edit file kritis (`.env*`, Dockerfile, compose, schema, migrations, auth/middleware, `CLAUDE.md`, `settings.json`)
+- Hook `sven-gatekeeper.js`: menolak aksi tak-terpulihkan (publish, migrate reset, force push, DROP/TRUNCATE, deploy prod) dan meminta konfirmasi sebelum edit file kritis (`.env*`, Dockerfile, compose, schema, migrations, auth/middleware, `CLAUDE.md`, `AGENTS.md`, `settings.json`)
 - Kena blokir `[SVEN GATEKEEPER]` → jalankan `/sven` untuk meninjau, jangan ulangi buta
 - Approval Sven sekali pakai (berlaku 5 menit, satu aksi) — detail token, env switch, dan alur Telegram: `~/.claude/skills/sven/SKILL.md`
 - Notifikasi Telegram untuk keputusan penting (`NEED_USER_DECISION`/`REJECTED`/`REVISED`) via `sven-telegram-notify.js`; tidak pernah memblokir

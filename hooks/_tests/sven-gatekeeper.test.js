@@ -230,6 +230,28 @@ test('a shell command that writes to a live hook or a skill file asks', () => {
   }
 });
 
+test('AGENTS.md asks, by Write and by shell: ~/.codex/AGENTS.md holds the global rules', () => {
+  for (const f of ['.codex/AGENTS.md', '.codex/agents.md']) {
+    const r = run(write(path.join(tmp, f)));
+    assert.strictEqual(decision(r), 'ask', f);
+    assert.match(reasonOf(r), /global rules that Claude Code and Codex both read/, f);
+  }
+  const project = run(write(path.join(tmp, 'repo', 'AGENTS.md')));
+  assert.strictEqual(decision(project), 'ask');
+  assert.match(reasonOf(project), /project instruction file Codex reads/);
+  for (const cmd of [
+    'cp new.md ~/.codex/AGENTS.md',
+    'echo x >> ~/.codex/AGENTS.md',
+    'Set-Content $HOME/.codex/AGENTS.md x',
+    'cp new.md /c/Users/VoidSyntax/.codex/AGENTS.md',
+  ]) {
+    const r = run(bash(cmd));
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /^This command writes to \S+, and it holds the global rules/, cmd);
+  }
+  assert(silent(run(bash('cat ~/.codex/AGENTS.md'))));
+});
+
 test('reading a hook file, and writing elsewhere, pass silently', () => {
   for (const cmd of [
     'cat ~/.claude/hooks/sven-gatekeeper.js',

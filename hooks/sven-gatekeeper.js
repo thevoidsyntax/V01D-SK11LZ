@@ -235,6 +235,11 @@ function criticalShellPathReason(raw) {
   if (base.startsWith('docker-compose')) return 'it defines the service topology';
   if (base === 'schema.prisma') return 'it is the database schema';
   if (base === 'claude.md') return 'it is the project instruction file every agent reads';
+  if (base === 'agents.md') {
+    return parts[parts.length - 2] === '.codex'
+      ? 'it holds the global rules that Claude Code and Codex both read'
+      : 'it is the project instruction file Codex reads';
+  }
   if (base === '.sven-approved.json') return 'it is the approval token, and the owner signs off, not the model';
   if (has('skills')) return 'it is a skill file every persona reads, in every project';
   if (has('hooks')) return 'it is a live hook that enforces these gates';
@@ -280,6 +285,11 @@ function criticalFileReason(filePath) {
   if (base.startsWith('docker-compose')) return 'it defines the service topology';
   if (base === 'schema.prisma') return 'it is the database schema';
   if (base === 'claude.md') return 'it is the project instruction file every agent reads';
+  if (base === 'agents.md') {
+    return parts[parts.length - 2] === '.codex'
+      ? 'it holds the global rules that Claude Code and Codex both read'
+      : 'it is the project instruction file Codex reads';
+  }
   if (base === '.sven-approved.json') return 'it is the approval token, and the owner signs off, not the model';
   const dot = parts.indexOf('.claude');
   if (dot !== -1 && parts[dot + 1] === 'skills') return 'it is a skill file every persona reads, in every project';
