@@ -109,7 +109,7 @@ Tiga prinsip yang menutup kebiasaan bawaan model, diturunkan dari [andrej-karpat
 
 Dua ide lain diadaptasi dari repo luar dan ditulis ulang: wawancara satu pertanyaan per giliran di `/satria` (`grilling`, [mattpocock/skills](https://github.com/mattpocock/skills), MIT) dan daftar tell UI di `/impeccable` (`taste-skill`, [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill), MIT).
 
-`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.codex/AGENTS.md` (isi Master Rules, versi 10.5) sebagai jejak audit. Sejak 10.1 file itu satu-satunya salinan aturan global untuk Claude Code dan Codex: Codex membacanya langsung, dan `~/.claude/CLAUDE.md` mengimpornya dengan baris `@~/.codex/AGENTS.md`. File aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
+`global-CLAUDE.md` di repo ini adalah snapshot dari `~/.codex/AGENTS.md` (isi Master Rules, versi 10.6) sebagai jejak audit. Sejak 10.1 file itu satu-satunya salinan aturan global untuk Claude Code dan Codex: Codex membacanya langsung, dan `~/.claude/CLAUDE.md` mengimpornya dengan baris `@~/.codex/AGENTS.md`. File aslinya tinggal di luar repo, jadi kalau hilang atau di-restore dari backup, salinan ini yang jadi rujukan.
 
 Kredit tambahan: bagian `## Review focus` di ADR Athena berasal dari `writing-plans` di [obra/superpowers](https://github.com/obra/superpowers) (MIT).
 
