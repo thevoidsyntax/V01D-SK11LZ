@@ -376,6 +376,15 @@ test('questions that cannot be buttons skip the wait', () => {
   assert.strictEqual(decision(two), null);
 });
 
+test('the framing never says a Telegram message arrived: the ping is detached and can fail', () => {
+  fakeAsk({ id: 'x', kind: 'timeout' });
+  const several = { ...choice, multiSelect: true };
+  for (const r of [ask(choice), ask(several), ask(choice, { SVEN_TELEGRAM: 'off' }), ask(several, { SVEN_ASK_MODE: 'chat' })]) {
+    assert.match(r.json.hookSpecificOutput.additionalContext, /Sven/);
+    assert.doesNotMatch(r.json.hookSpecificOutput.additionalContext, /notified/i);
+  }
+});
+
 test('kill switch and dry run never block', () => {
   assert(silent(run(bash('npm publish'), { SVEN_ADVISOR: 'off' })));
   assert(silent(run(bash('npm publish'), { SVEN_GATEKEEPER: 'dryrun' })));

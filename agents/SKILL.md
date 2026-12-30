@@ -3,7 +3,7 @@ name: agents
 description: "Six-persona build pipeline (PM, Architect, Coder, QA/Security, DevOps, Writer) with approval pauses, epic route, and Sven escalation"
 when_to_use: "Use when you want the persona pipeline to build or change something end-to-end (Satria, Athena, Hexa, Dina, Frans, Vika). Trigger with /agents or a request ending in 'mulai pipeline'. Also to build one epic from specs/ROADMAP.md ('kerjakan E2', 'lanjut roadmap'). For single-persona help, call that persona directly."
 metadata:
-  version: "4.19.0"
+  version: "4.19.1"
 ---
 
 # 👥 PERSONA PIPELINE — SATRIA · ATHENA · HEXA · DINA · FRANS · VIKA
@@ -113,7 +113,7 @@ The orchestrator coordinates; it does not write the work itself. Never edit `src
 
 For each phase in the route, spawn with the **Agent tool**, always in the foreground so progress is visible:
 - `subagent_type: "general-purpose"`, `model:` = the persona's model and `effort:` = its effort from the table (the user asked for these levels; the gate loop in section 5 is the only escalation), `run_in_background: false` (each phase needs the previous artifact).
-- `prompt`: "You are **<Persona>** (<role>). Invoke the `/<persona>` skill and follow its whole workflow. Read only these artifacts: <inputs>. Produce: <output artifact>, plus everything your workflow writes (the `specs/HANDOFF.md` entry; for Dina also `specs/.audit-base`). Write artifacts in English (PRD, ADR, HANDOFF, ROADMAP, docs, commit message, PR body); UI copy follows the project's `UI language:`. Fill the documents you own in the project document set (`~/.claude/skills/autor/docset.md`): keep their headings, write real content under them, and set their `specs/CHECKLIST.md` row with the evidence. Keep your reply to a one-line handoff summary. Write one file per step and never put several large files in one turn. If you are running low on room, finish the file in hand, append your HANDOFF entry listing what is left, and stop. If a command is denied twice, do not retry it: note it under `Open:` in your HANDOFF entry and end the phase."
+- `prompt`: "You are **<Persona>** (<role>). The project root is <absolute path>. Every path below is relative to it: open and write each file by its absolute path, because the shell returns to the session's own directory after a command and `~/.claude/specs/` has a `HANDOFF.md` of its own. Invoke the `/<persona>` skill and follow its whole workflow. Read only these artifacts: <inputs>. Produce: <output artifact>, plus everything your workflow writes (the `specs/HANDOFF.md` entry; for Dina also `specs/.audit-base`). Write artifacts in English (PRD, ADR, HANDOFF, ROADMAP, docs, commit message, PR body); UI copy follows the project's `UI language:`. Fill the documents you own in the project document set (`~/.claude/skills/autor/docset.md`): keep their headings, write real content under them, and set their `specs/CHECKLIST.md` row with the evidence. Keep your reply to a one-line handoff summary. Write one file per step and never put several large files in one turn. If you are running low on room, finish the file in hand, append your HANDOFF entry listing what is left, and stop. Never run `rm -rf` or another recursive delete: it waits for the user and holds up the phase. Name the scratch folders you leave in your HANDOFF entry. If a command is denied twice, do not retry it: note it under `Open:` in your HANDOFF entry and end the phase."
 - Pass artifact paths, never the prior transcript.
 - **Limit or error.** If a phase ends early on an output limit (`max_output_tokens`) or an API error, check `git status` and the files already written, then continue **the same agent** with SendMessage to its agent id ("continue from where you stopped, do not rewrite finished files, keep replies short"). Spawn a new agent only if SendMessage fails, and list the files already on disk in its prompt. Never resume an agent whose scope was given to another agent.
 - **Async launch.** If the Agent result says the agent was launched async (the harness moves a foreground agent to the background after a while; 3 of 12 Hexa spawns in VentroPoS E1), print `[FASE n/N] <Persona> berjalan di background`, then wait for its completion notice. Do not start a phase that depends on it, and do not poll.
@@ -206,6 +206,7 @@ After the last phase:
 3. Commit only on **Commit**.
 3b. When a `specs/FIXES.md` entry of this run says `Global: proposed`, show it and ask **Simpan global** / **Lewati** before or after the commit. On **Simpan global**, append it to `~/.claude/fixes/FIXES.md` with the project name, paths, and data removed (`debug/SKILL.md` section 9), then change the project entry to `Global: F-<n>`.
 4. If you cannot ask (headless), do not commit; say the changes are left uncommitted.
+5. When a HANDOFF entry of this run names scratch folders, list them with their size and ask once: **Hapus** / **Biarkan**.
 
 ### Push and pull request
 
@@ -217,7 +218,7 @@ Sven is **off-route**: he is not in any route table, not in the ROADMAP pipeline
 
 **Trigger.** A persona that cannot decide writes `Open: needs Sven — <the question>` in its HANDOFF entry and ends the phase as not green. The orchestrator sees that line, stops the run, shows the question, and asks with AskUserQuestion: **Panggil Sven** / **Lanjut tanpa Sven** / **Stop**. The user may also call `/sven` directly, or say "panggil Sven" at any point.
 
-**Spawning.** One spawn, `subagent_type: "general-purpose"`, `model: "opus"`, `effort: "xhigh"`, `run_in_background: false`. The prompt: "You are **Sven** (Escalation Advisor). Invoke the `/sven` skill and follow its whole workflow. Read only these artifacts: <the blocked persona's HANDOFF entry, the specs it names, the code the decision touches>. Produce: `specs/SVEN.md` (one `[CONSULT]` section) and your `[CONSULT] Sven` HANDOFF entry. You are read-only: write nothing else. Keep your reply to a one-line handoff summary."
+**Spawning.** One spawn, `subagent_type: "general-purpose"`, `model: "opus"`, `effort: "xhigh"`, `run_in_background: false`. The prompt: "You are **Sven** (Escalation Advisor). The project root is <absolute path>. Every path below is relative to it: open and write each file by its absolute path, because `~/.claude/specs/` has a `HANDOFF.md` and a `SVEN.md` of its own. Invoke the `/sven` skill and follow its whole workflow. Read only these artifacts: <the blocked persona's HANDOFF entry, the specs it names, the code the decision touches>. Produce: `specs/SVEN.md` (one `[CONSULT]` section) and your `[CONSULT] Sven` HANDOFF entry. You are read-only: write nothing else. Keep your reply to a one-line handoff summary."
 
 **After Sven returns.** Print `[HANDOFF] Sven → <persona>: <the decision in one line>` and hand the decision back to the blocked persona as another phase — the same persona, with Sven's `Decision:` and `Do next:` in the prompt. The persona implements it. The orchestrator never implements it.
 

@@ -42,10 +42,12 @@ RELEASE: 4.0.0 → 4.1.0  (minor)
 - Rename `## [Unreleased]` to `## [<new version>] - <date>`, with the date from `date -u +%Y-%m-%d`.
 - Insert a fresh empty `## [Unreleased]` above it.
 - Update the `## Versioning` table: the new version becomes `Current` and every other row becomes `Previous`. Insert a row for the previous release when the table has none, so the table never lags behind the headings.
-- Show `git diff CHANGELOG.md` and ask **Commit** / **Ubah** / **Lewati**. On **Lewati** stop; nothing is written.
+- When a manifest carries the version (`package.json` and its lock file, `pyproject.toml`, `Cargo.toml`), set it to the new version, and update every document that names the current release: the README status line, `docs/DEPLOYMENT.md`, the `## Release` evidence in `specs/CHECKLIST.md`, the position block in `specs/ROADMAP.md`. Then run the project's test command on that tree, and check the version the program prints when it prints one.
+- Show `git diff CHANGELOG.md` and the list of the other changed files, and ask **Commit** / **Ubah** / **Lewati**. On **Lewati** stop; nothing is written.
 
 **Step 4 - Commit.** Only after **Commit**.
-- `git add CHANGELOG.md`, then `git commit -m "chore(release): v<version>"` with a body holding the one-sentence summary and `Co-Authored-By: Vika` (the writer of the release notes; the persona trailer replaces Claude Code's default attribution line).
+- When CI runs on pull requests (a workflow with `pull_request`, and a remote), commit on a branch `release/v<version>`, push it, and open a pull request. Go on to Step 5 only when every check passes on that commit, then fast-forward the default branch to it with `git merge --ff-only`, so the tag lands on the commit CI checked. Without such CI, commit on the current branch.
+- `git add CHANGELOG.md` and the files changed in Step 3, then `git commit -m "chore(release): v<version>"` with a body holding the one-sentence summary and `Co-Authored-By: Vika` (the writer of the release notes; the persona trailer replaces Claude Code's default attribution line).
 
 **Step 5 - Tag.** Only after **Commit**.
 - `git tag -a v<version> -m "v<version> - <one-line summary>"`. Ask first. If the tag exists, stop and report it; never move an existing tag.
