@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.1] - 2026-12-30
+
+A guard hook that is missing, crashes or times out now blocks the command, and `/autor release` writes a rollback note that works when the range holds merge commits.
+
 ### Fixed
 - **`/autor release` gives a rollback that works after merge commits, and cleans up after Lewati (`autor` 3.17.4).** Step 2 put `git revert <base>..HEAD` in every rollback note. That command stops at the first merge commit in the range: while cutting 4.6.0, whose range holds 19 of them, it ended with exit 128. The note now offers `git restore --source=<previous tag or commit> --staged --worktree -- .`, which gave a tree identical to `v4.5.1` in a scratch clone. Step 3 said "nothing is written" on **Lewati**, but the CHANGELOG cut was already on disk; it now restores those files.
 
@@ -14,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A guard that is missing, crashes or times out blocks the command (`hooks/settings.reference.json`, `hooks/README.md`).** Claude Code runs the command when a hook fails, so a guard with a wrong path or a syntax error let everything through, and one that hung did so after 600 seconds. The four guards (`ask-on-git-push.js`, `destructive-guard.js`, `gitleaks-guard.js`, `sven-gatekeeper.js`) now carry `"onFailure": "block"`, which needs Claude Code 2.1.295 or later. Tried in isolated `claude -p` sessions on 2.1.332, with a marker file that exists only when the command ran: without the field the command ran after all three failures, with it none did, and the four real guards still let a plain command through. The cost: a broken `sven-gatekeeper.js` stops every Bash, PowerShell, Write and Edit call until the owner repairs it in a terminal, and `hooks/README.md` says how. The hook code did not change; the guards still pass input they cannot parse.
 
 ### Rollback
-- Guards: remove `"onFailure": "block"` from the four entries in `~/.claude/settings.json`, and `git revert` the commit.
+- No schema change. Go back to 4.6.0: `git checkout v4.6.0`, or on a branch with a clean tree run `git restore --source=v4.6.0 --staged --worktree -- .` from the repo root and commit. No hook file changed, so nothing is copied back to `~/.claude/hooks/`.
+- Guards only: remove `"onFailure": "block"` from the four entries in `~/.claude/settings.json`; the repo can stay at 4.6.1. `git revert b83d8d0` is not the way back: it also undoes the `autor` fix and conflicts in `CHANGELOG.md`.
 
 ## [4.6.0] - 2026-12-30
 
@@ -614,7 +619,8 @@ Found by the Sonnet harness run of this release:
 
 | Version | Status |
 |---------|--------|
-| 4.6.0 | Current |
+| 4.6.1 | Current |
+| 4.6.0 | Previous |
 | 4.5.1 | Previous |
 | 4.5.0 | Previous |
 | 4.4.1 | Previous |
