@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **The documented hook test command runs the tests in Git Bash (`hooks/README.md`).** `node --test "$HOME/.claude/skills/hooks/_tests/*.test.js"` handed node a `/c/Users/...` glob that matches nothing, so it reported `tests 0` and exited 0: a green result for guards that were never tested. The command is now relative to the repo root and runs 183 tests in Git Bash and in PowerShell.
+
 ## [4.6.1] - 2026-12-30
 
 A guard hook that is missing, crashes or times out now blocks the command, and `/autor release` writes a rollback note that works when the range holds merge commits.

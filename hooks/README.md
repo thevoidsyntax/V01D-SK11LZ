@@ -72,9 +72,13 @@ Akibatnya, `sven-gatekeeper.js` yang rusak menahan semua `Bash`, `PowerShell`, `
 
 ## Tes
 
+Dari root repo, di Git Bash atau PowerShell:
+
 ```bash
-node --test "$HOME/.claude/skills/hooks/_tests/*.test.js"
-python -I -m unittest discover -s "$HOME/.claude/skills/hooks/_tests" -p "test_*.py"
+node --test hooks/_tests/*.test.js
+python -I -m unittest discover -s hooks/_tests -p "test_*.py"
 ```
 
-Tes menguji salinan di repo ini (`__dirname/..`), bukan salinan aktif di `~/.claude/hooks/` — path itu, bukan `~/.claude/hooks/_tests/`, yang sebenarnya ada. Node 22 butuh glob, bukan nama folder. 139 kasus (pipe test: JSON hook input, bukan perintah shell).
+Baca jumlahnya, bukan hanya kode keluar: glob yang tidak cocok melaporkan `tests 0` dan tetap keluar 0. Itu yang terjadi di Git Bash dengan `"$HOME/…/*.test.js"`, karena node menerima `/c/Users/…` apa adanya.
+
+Tes menguji salinan di repo ini (`__dirname/..`), bukan salinan aktif di `~/.claude/hooks/` — path itu, bukan `~/.claude/hooks/_tests/`, yang sebenarnya ada. Node 22 butuh glob, bukan nama folder. 183 kasus JS dan 5 kasus Python (pipe test: JSON hook input, bukan perintah shell).
