@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-30
+
+New projects start with a full document set and a mockup the owner approves, Claude Code and Codex share one rules file, `/verify` asks for evidence before a claim of done, and the gatekeeper asks before an edit of its approval token or a live hook.
+
 ### Added
 - **Document set: every new project gets the full documentation, at every scale (`autor/docset.md`, `autor` 3.17.0, `/agents` 4.18.0, Master Rules 10.0).** A new project got a PRD, a roadmap for big products only, a checklist, and a README stub — the rest (architecture, API, testing, deployment, CI, runbook, security, backup/DR, user guide, UX copy, metrics, support, support tiers, ADR, design, glossary, contributing) existed only once a persona happened to write it, so a PRIBADI project ended with almost nothing written down. `autor/docset.md` fixes the set and the shape of every file in it: PRD, ROADMAP, CHECKLIST, ADR, DESIGN, GLOSSARY, README, CHANGELOG, and `docs/` for ARCHITECTURE, API, TESTING, DEPLOYMENT, CI, CONTRIBUTING, RUNBOOK, SECURITY, BACKUP-DR, USER_GUIDE, UX-COPY, METRICS, SUPPORT, SUPPORT-TIERS. Rules that came with it: **scale changes the depth, not the set** (a PRIBADI document is one honest page, and a document that does not apply is created with one line saying why, not deleted); **a document is done when its headings hold content**, not when the file exists (an empty file or a "TBD" is `☐` in the checklist); **one document, one owner** (Satria the roadmap, metrics and support tiers; Athena the ADR, architecture, API and glossary; Hexa the UX copy; Dina the testing and security documents; Frans the deployment, CI, runbook and backup documents; Vika the user guide, contributing, support and OpenAPI); **no placeholder prose** ("TBD", "to be written", and a restatement of the heading are defects in a document the way they are in code). `/autor new` Step 3a creates every file in the set and gate item 8 checks that the count of files matches the template and that each one holds content or a reason; the checklist Documents table lists every file, so a file on disk that no row names is a defect; `/autor scan` reports a missing file as DEFICIENT in a project created by the wizard, and as a recommendation in an older one. No run yet: the rule is written, not measured.
 - **The PRD stage interrogates before it writes (`/satria` 3.10.0, `/autor new` Step 2a).** Satria already asked one question per turn where it could ask, but nothing said which questions matter, so a thin PRD looked like a done PRD. The branch list is now explicit — user, problem, scope, non-goals, success metric, data, integrations, auth, edge cases, constraints, non-functional requirements, risks — each closed by a question that has a recommended answer, or written under **Risks** and the HANDOFF `Open:` line when the owner does not answer. The rule "never write the PRD and ask afterwards" is in both the skill and the wizard.
@@ -72,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The gatekeeper's own scope had gaps and a false positive.** Deny now covers `flyctl deploy`, `netlify deploy --prod`, `firebase deploy`, `wrangler deploy|publish`, `npm|pnpm|yarn unpublish`, `dropdb`, `rails|rake db:drop|db:reset` (also through `bundle exec`), `php artisan migrate:fresh|migrate:reset|db:wipe`, `supabase db reset` and `terraform destroy` / `apply -destroy`. DROP/TRUNCATE counts only in unquoted code or when a SQL client (psql, mysql, sqlite3, ...) is in the command, so prose in a heredoc, here-string or commit message is no longer denied; #17's own `gh issue create` was blocked by it. Known limit: SQL inside another language's string (`python -c`) is not seen. 176 hook tests pass (162 before).
 
 ### Rollback
+- No schema change. Go back to 4.5.1: `git checkout v4.5.1`, or on a branch run `git restore --source=v4.5.1 --staged --worktree -- .` from the repo root and commit. `git revert v4.5.1..v4.6.0` does not work, because the range holds merge commits. Hooks are copied by hand, so copy `hooks/*.js` from `v4.5.1` back to `~/.claude/hooks/` and remove the `sven-question-done.js` entry under `PostToolUse` in `~/.claude/settings.json`: 4.5.1 has no such hook.
 - No schema change. Drop the `trimLog` call in `log()` and the `SVEN_LOG_MAX_AGE_DAYS` constant, or `git revert` the commit.
 - #17: `git revert` the commit and copy the four hooks (`sven-gatekeeper.js`, `destructive-guard.js`, `ask-on-git-push.js`, `pre-commit-check-on-commit.js`) back to `~/.claude/hooks/`.
 - Master Rules 10.1: copy `~/.codex/AGENTS.v9.6.bak.md` back to `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.v10.0.bak.md` back to `~/.claude/CLAUDE.md`, delete the `project_doc_fallback_filenames` line from `~/.codex/config.toml`, and `git revert` the commit.
@@ -600,7 +605,8 @@ Found by the Sonnet harness run of this release:
 
 | Version | Status |
 |---------|--------|
-| 4.5.1 | Current |
+| 4.6.0 | Current |
+| 4.5.1 | Previous |
 | 4.5.0 | Previous |
 | 4.4.1 | Previous |
 | 4.4.0 | Previous |
