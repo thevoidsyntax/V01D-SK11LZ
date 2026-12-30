@@ -34,11 +34,11 @@ Salin ke `~/.claude/hooks/`, lalu daftarkan di `~/.claude/settings.json`:
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/.claude/hooks/cache-guard.js" }] }],
     "PreToolUse": [
       { "matcher": "Bash|PowerShell", "hooks": [
-        { "type": "command", "command": "node ~/.claude/hooks/ask-on-git-push.js" },
+        { "type": "command", "command": "node ~/.claude/hooks/ask-on-git-push.js", "onFailure": "block" },
         { "type": "command", "command": "node ~/.claude/hooks/changelog-on-commit.js" },
         { "type": "command", "command": "node ~/.claude/hooks/pre-commit-check-on-commit.js" },
-        { "type": "command", "command": "node ~/.claude/hooks/destructive-guard.js" },
-        { "type": "command", "command": "node ~/.claude/hooks/gitleaks-guard.js" }
+        { "type": "command", "command": "node ~/.claude/hooks/destructive-guard.js", "onFailure": "block" },
+        { "type": "command", "command": "node ~/.claude/hooks/gitleaks-guard.js", "onFailure": "block" }
       ]}
     ],
     "SessionStart": [
@@ -59,6 +59,10 @@ Blok `permissions.ask` wajib: `ask-on-git-push.js` hanya menolak push yang memak
 `gitleaks-guard.js` butuh binary [gitleaks](https://github.com/gitleaks/gitleaks) terpasang (mis. `winget install --id Gitleaks.Gitleaks`); tanpa itu hook fail-open (tidak memblokir commit apa pun).
 
 `destructive-guard.js` dan `ask-on-git-push.js` adalah lapisan "ask" lunak (auto mode menentukan sendiri). Konfirmasi manusia yang sesungguhnya datang dari `permissions.ask` di `settings.json` untuk ejaan literal yang umum (`Bash(git reset --hard*)`, `Bash(rm -rf *)`, `PowerShell(Remove-Item * -Recurse -Force*)`, dst).
+
+Empat penjaga, yaitu `ask-on-git-push.js`, `destructive-guard.js`, `gitleaks-guard.js`, dan `sven-gatekeeper.js`, didaftarkan dengan `"onFailure": "block"` (Claude Code v2.1.295 ke atas). Tanpa itu, penjaga yang filenya hilang, crash, atau lewat batas waktu (bawaan 600 detik) meloloskan perintahnya. Hook lain sengaja tidak memakainya, karena kegagalannya tidak boleh menghentikan kerja. `gitleaks-guard.js` tetap meloloskan commit kalau binary gitleaks tidak ada: hook itu selesai normal, jadi tidak dihitung gagal.
+
+Akibatnya, `sven-gatekeeper.js` yang rusak menahan semua `Bash`, `PowerShell`, `Write`, `Edit`, dan `AskUserQuestion`, jadi Claude tidak bisa memperbaikinya sendiri. Perbaiki dari terminal biasa: salin ulang hook itu dari `~/.claude/skills/hooks/` beserta file yang ia `require` (`destructive-guard.js`, `ask-on-git-push.js`, `sven-question.js`). Jalan darurat: `"disableAllHooks": true` di `~/.claude/settings.json`, yang mematikan semua hook sampai baris itu dihapus.
 
 `settings.json` sendiri bukan bagian repo ini (konfigurasi user-level per mesin). `settings.reference.json` di folder ini berisi fragmen `permissions.deny`, `permissions.ask`, dan `hooks.PreToolUse` yang perlu di-merge manual ke `settings.json` di mesin baru setelah pull/clone, plus langkah-langkahnya.
 

@@ -35,7 +35,7 @@ RELEASE: 4.0.0 → 4.1.0  (minor)
 - Add a `### Rollback` section at the end of the body:
   - the previous release, its version number and its tag when one exists;
   - when `migrations/` changed in the range, one line per migration with its down step, read from `migrations/*/down.sql` or the note in `migrations/README.md`, e.g. `2026-10-22_add_status - drops the status column and its index`;
-  - when no migration changed: `No schema change. Go back to <previous>: git checkout <previous tag or version>, or git revert <base>..HEAD`.
+  - when no migration changed: `No schema change. Go back to <previous>: git checkout <previous tag or commit>, or on a branch with a clean tree git restore --source=<previous tag or commit> --staged --worktree -- . from the repo root, then commit`. Do not offer `git revert <base>..HEAD`: it stops at the first merge commit in the range.
 - Never write a down step that is not in the repo. A migration without a down script is said to need a manual rollback.
 
 **Step 3 - Cut the CHANGELOG.**
@@ -43,7 +43,7 @@ RELEASE: 4.0.0 → 4.1.0  (minor)
 - Insert a fresh empty `## [Unreleased]` above it.
 - Update the `## Versioning` table: the new version becomes `Current` and every other row becomes `Previous`. Insert a row for the previous release when the table has none, so the table never lags behind the headings.
 - When a manifest carries the version (`package.json` and its lock file, `pyproject.toml`, `Cargo.toml`), set it to the new version, and update every document that names the current release: the README status line, `docs/DEPLOYMENT.md`, the `## Release` evidence in `specs/CHECKLIST.md`, the position block in `specs/ROADMAP.md`. Then run the project's test command on that tree, and check the version the program prints when it prints one.
-- Show `git diff CHANGELOG.md` and the list of the other changed files, and ask **Commit** / **Ubah** / **Lewati**. On **Lewati** stop; nothing is written.
+- Show `git diff CHANGELOG.md` and the list of the other changed files, and ask **Commit** / **Ubah** / **Lewati**. On **Lewati** restore the files this step changed (`git restore -- <files>`; the tree was clean before it) and stop.
 
 **Step 4 - Commit.** Only after **Commit**.
 - When CI runs on pull requests (a workflow with `pull_request`, and a remote), commit on a branch `release/v<version>`, push it, and open a pull request. Go on to Step 5 only when every check passes on that commit, then fast-forward the default branch to it with `git merge --ff-only`, so the tag lands on the commit CI checked. Without such CI, commit on the current branch.
