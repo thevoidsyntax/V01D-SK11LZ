@@ -72,7 +72,7 @@ for f in $(cd ~/skills-main/hooks && ls *.js | sed "s/\.js$//"); do
   cp ~/skills-main/hooks/$f.js ~/.claude/hooks/
 done
 
-cd ~/skills-main/hooks/_tests && node --test *.test.js   # harus 123 lolos
+cd ~/skills-main/hooks/_tests && node --test *.test.js   # harus `fail 0`
 cd - >/dev/null
 
 # merge ~/skills-main/hooks/settings.reference.json ke settings.json manual (lihat bagian 4)
@@ -87,5 +87,5 @@ Saat branch fitur ini nanti siap digabung: commit WIP dulu, baru `git merge orig
 
 - Merge `hooks/settings.reference.json` ke `settings.json` mesin itu dengan tangan (atau tempel isinya ke Claude Code dan minta tolong di-merge). Di Windows, tiap command hook pakai path absolut (`C:\\Users\\<kamu>\\.claude\\hooks\\...`), bukan `~/...`.
 - Pasang gitleaks kalau belum (`winget install --id Gitleaks.Gitleaks` di Windows) — tanpa itu `gitleaks-guard.js` fail-open.
-- Jalankan test dari dalam folder `_tests` dengan glob tak di-quote, bukan path ter-quote dari luar (path ter-quote diam-diam cocok 0 file, hasilnya "0 lolos" tanpa error): `cd ~/.claude/skills/hooks/_tests && node --test *.test.js`. Harus 118 lolos.
+- Jalankan test dari dalam folder `_tests` dengan glob tak di-quote, bukan path ter-quote dari luar (path ter-quote diam-diam cocok 0 file, hasilnya "0 lolos" tanpa error): `cd ~/.claude/skills/hooks/_tests && node --test *.test.js`. Harus `fail 0`, dan jumlah `tests` bukan nol.
 - Restart Claude Code supaya `settings.json` dan hook baru benar-benar terbaca.

@@ -44,9 +44,7 @@
       "PowerShell(Remove-Item * -Force -Recurse*)",
       "PowerShell(ri * -Recurse -Force*)",
       "PowerShell(rd * -Recurse -Force*)",
-      "Edit(//**/.claude/hooks/**)",
-      "Write(//**/.claude/hooks/**)",
-      "MultiEdit(//**/.claude/hooks/**)"
+      "Edit(//**/.claude/hooks/**)"
     ]
   },
 

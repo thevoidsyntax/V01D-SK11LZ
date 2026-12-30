@@ -125,6 +125,13 @@ function readIf(file) {
   try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
 }
 
+function mtimeOf(top, name) {
+  for (const file of [path.join(top, 'specs', name), path.join(top, name)]) {
+    try { return fs.statSync(file).mtimeMs; } catch { /* the next place */ }
+  }
+  return 0;
+}
+
 // The directory the session started in. The cwd moves with every `cd` that succeeds, so a Stop
 // that wrote to the cwd's repo scattered snapshots over every repo the session visited, while
 // SessionStart reads from where the next session starts. The first SessionStart of a session
@@ -160,6 +167,10 @@ function snapshot(cwd, transcriptPath) {
   const ctx = contextOf(transcriptPath);
   const test = lastTestRun(transcriptPath);
   const phase = lastPhase(handoff);
+  const steps = firstSteps(resume);
+  // A handover written after the last phase entry has the newer word on what comes next.
+  const nextIsOld = phase.next && steps && mtimeOf(top, 'RESUME.md') > mtimeOf(top, 'HANDOFF.md');
+  const next = nextIsOld ? '(lebih lama dari RESUME.md; pakai langkah pertama di bawah)' : phase.next || '-';
   const status = git(top, 'status', '--porcelain');
   const stat = git(top, 'diff', '--stat');
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -177,7 +188,7 @@ function snapshot(cwd, transcriptPath) {
       ? `- Test terbaik di sesi ini: ${test.best.passed} passed / ${test.best.failed} failed (run terakhir bisa dari salinan mutan)`
       : null,
     phase.phase ? `- Fase terakhir: ${phase.phase}` : '- Fase terakhir: -',
-    phase.next ? `- Next (HANDOFF): ${phase.next}` : '- Next (HANDOFF): -',
+    `- Next (HANDOFF): ${next}`,
     '',
     '## Git status',
     '',
@@ -188,7 +199,6 @@ function snapshot(cwd, transcriptPath) {
     stat ? '```\n' + stat + '\n```' : '(tidak ada perubahan)',
     '',
   ];
-  const steps = firstSteps(resume);
   if (steps) {
     lines.push('## Langkah pertama di sesi baru (dari RESUME.md)', '', '```', steps, '```', '');
   }

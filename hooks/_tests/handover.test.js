@@ -217,3 +217,28 @@ test('first steps stop at the next heading even with no blank line before it', (
   assert.match(s, /1\. run the tests/);
   assert.doesNotMatch(s, /something else/);
 });
+
+test('a HANDOFF next step older than the RESUME.md steps is left out of the snapshot', () => {
+  const p = project('next-old', { handoff: '## [PHASE 1] Hexa — 2026-11-01T00:00:00Z\nNext: the finished chore\n', transcript: [assistant(10)] });
+  const file = (name) => path.join(p.dir, 'specs', name);
+  const state = () => {
+    run({ hook_event_name: 'Stop', cwd: p.dir, transcript_path: p.transcriptPath });
+    return fs.readFileSync(p.state, 'utf8');
+  };
+  const [older, newer] = [new Date('2026-11-01T00:00:00Z'), new Date('2026-11-02T00:00:00Z')];
+
+  fs.writeFileSync(file('RESUME.md'), '## Langkah pertama di sesi baru\n1. ask the owner\n');
+  fs.utimesSync(file('HANDOFF.md'), older, older);
+  fs.utimesSync(file('RESUME.md'), newer, newer);
+  assert.doesNotMatch(state(), /the finished chore/);
+  assert.match(state(), /1\. ask the owner/);
+
+  // A phase that ran after the handover has the newer word again.
+  fs.utimesSync(file('RESUME.md'), older, older);
+  fs.utimesSync(file('HANDOFF.md'), newer, newer);
+  assert.match(state(), /- Next \(HANDOFF\): the finished chore/);
+});
+
+test('without a HANDOFF.md the next step stays empty', () => {
+  assert.match(stateWithResume('next-none', '## Langkah pertama di sesi baru\n1. ask the owner\n'), /- Next \(HANDOFF\): -$/m);
+});

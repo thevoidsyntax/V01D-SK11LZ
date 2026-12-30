@@ -523,10 +523,10 @@ function handle(input) {
           hookEventName: 'PreToolUse',
           additionalContext:
             '[SVEN] Frame this question as Sven: state the recommended option first and why it beats the others. ' +
-            'One recommendation, not a survey. ' +
+            'One recommendation, not a survey.' +
             (escalated
-              ? 'The question is in the chat first; if the owner does not answer it there, it is escalated to Telegram.'
-              : 'The user was notified on Telegram.'),
+              ? ' The question is in the chat first; if the owner does not answer it there, it is escalated to Telegram.'
+              : ''),
         },
       });
       return;
@@ -549,7 +549,7 @@ function handle(input) {
         hookEventName: 'PreToolUse',
         additionalContext:
           '[SVEN] Frame this question as Sven: state the recommended option first and why it beats the others. ' +
-          'One recommendation, not a survey. The user was notified on Telegram.',
+          'One recommendation, not a survey.',
       },
     });
     return;
