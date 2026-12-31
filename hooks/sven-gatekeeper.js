@@ -195,11 +195,19 @@ function expandHome(p) {
   return String(p).replace(/\$\{HOME\}|\$HOME|%USERPROFILE%/gi, home).replace(/^~(?=$|[\\/])/, home);
 }
 
+// The quoted strings that a '>' writes to. They are left out of the text outside quotes.
+function quotedRedirectTargets(code, depth = 0) {
+  if (depth > 3) return [];
+  const toks = scanTokens(code);
+  const own = toks.filter((t, i) => t.quoted && toks[i - 1]?.sep && toks[i - 1].t === '>').map((t) => t.t);
+  return [...own, ...nestedCode(toks).flatMap((c) => quotedRedirectTargets(c, depth + 1))];
+}
+
 // The paths a shell command writes to: the target of a copy or a move, every file of a
-// tee, and the destination of a redirection. The text outside quotes is used, so a '>' in
-// a commit message stays prose.
+// tee, and the destination of a redirection. The '>' itself must stand outside quotes, so one
+// in a commit message stays prose.
 function shellWriteTargets(command) {
-  const out = [];
+  const out = quotedRedirectTargets(command);
   for (const inv of scanCode(command)) {
     const name = baseName(inv.name);
     const args = inv.args.filter((a) => !String(a).startsWith('-'));

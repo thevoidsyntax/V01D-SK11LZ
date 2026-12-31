@@ -21,13 +21,14 @@ const EVALS = new Set(['eval']);
 function isWordChar(c) { return !/[\s;|&()<>{}]/.test(c); }
 
 // A quoted string that opens at `start`: its text without the quotes, and the index after it.
+// A backslash is dropped only before what it escapes, so "C:\dir\file" keeps its path.
 function readQuoted(code, start) {
   const quote = code[start];
   let text = '';
   let i = start + 1;
   for (; i < code.length; i++) {
     if (code[i] === quote) return { text, next: i + 1 };
-    if (code[i] === '\\' && quote !== "'" && i + 1 < code.length) i++;
+    if (code[i] === '\\' && quote !== "'" && /[$`"\\\n]/.test(code[i + 1] ?? '')) i++;
     text += code[i];
   }
   return { text, next: i };

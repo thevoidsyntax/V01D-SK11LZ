@@ -42,6 +42,7 @@ test('a push inside a quoted string is prose, not a command', () => {
   assert(silent(run('git commit -m "fix: git -C /repo push now works"')));
   assert(silent(run('echo git push')));
   assert(silent(run('git commit -m "push"')));
+  assert(silent(run('echo "an escaped \\" does not close it; git push"')));
 });
 
 test('a push inside a heredoc body is prose, not a command', () => {
