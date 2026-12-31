@@ -214,6 +214,43 @@ function shellWriteTargets(command) {
   return out;
 }
 
+// Code in a command (python -c, node -e, a heredoc for an interpreter, [IO.File]::WriteAllText)
+// opens files by itself. The text shows that it writes, but not which path each call gets, so
+// every quoted string that is a file path and nothing else counts as a target. Prose that
+// mentions CLAUDE.md is not such a string.
+// Known limits: a script that is run from a file, and a path built from pieces or variables.
+const CODE_WRITES = new RegExp([
+  /(?:,|mode\s*=|open\()\s*\\?['"](?:[rbt]*[wa][bt+]*|r[bt]*\+[bt]*)\\?['"]/, // open(p, 'w')
+  /(?:write|append)_?(?:text|bytes|file|all|stream)|StreamWriter|file_put_contents|\bFile\.write/,
+  /copy_?file|\bcpSync|shutil\.(?:copy|move|rmtree)|File\]::(?:Copy|Move|Replace|Delete)/,
+  /\.(?:unlink|rename)\(|(?:unlink|rename|rm)Sync|\bos\.(?:remove|replace)\(/,
+].map((re) => re.source).join('|'), 'i');
+const PATH_ONLY = /^(?:[a-z]:[\\/][^:*?<>|]*|[^\s:*?<>|=;,{}]*)(?:\.[a-z][a-z0-9]*|dockerfile)$/i;
+const IN_PLACE = /^(?:-[a-zE]*i|--in-place)/;
+const CHANGE_DIR = new Set(['cd', 'chdir', 'pushd', 'sl', 'set-location', 'push-location']);
+
+// The files that code in the command, or an in-place sed or perl, may write to. These edit a
+// file the way Edit does, so a relative path is resolved the same way: against the last cd in
+// the command, or else the session directory. A directory in a variable stays as written.
+function codeWriteTargets(command, cwd) {
+  const at = (dir, p) => (/^(?:[a-z]:|[\\/~$%])/i.test(p) ? p : path.join(dir, p));
+  const out = [];
+  let dir = String(cwd || '');
+  for (const inv of scanCode(command)) {
+    const name = baseName(inv.name);
+    const args = inv.args.filter((a) => !a.startsWith('-'));
+    if (CHANGE_DIR.has(name) && args.length) dir = at(dir, args[0]);
+    else if ((name === 'sed' || name === 'perl') && inv.args.some((a) => IN_PLACE.test(a))) {
+      out.push(...args.filter((a) => PATH_ONLY.test(a)).map((a) => at(dir, a)));
+    }
+  }
+  if (CODE_WRITES.test(command)) {
+    const strings = command.split(/['"\n]/).map((s) => (s.endsWith('\\') ? s.slice(0, -1) : s)); // \"x\"
+    out.push(...strings.filter((s) => PATH_ONLY.test(s)).map((s) => at(dir, s)));
+  }
+  return out;
+}
+
 // Why a shell write matters, in the words of the file it lands on. A shell target is read
 // as written, not resolved against the working directory: `mv a.js b.js` says nothing about
 // where b.js lands, and resolving it against a repo would make every file in the repo
@@ -255,12 +292,16 @@ function criticalShellPathReason(raw) {
 }
 
 // Why a shell write matters: the first target that lands on a critical file.
-function criticalWriteReason(command) {
-  for (const raw of shellWriteTargets(command)) {
-    const why = criticalShellPathReason(raw);
-    if (why) return { target: String(raw).trim(), why };
-  }
-  return null;
+function criticalWriteReason(command, cwd) {
+  const first = (targets, does) => {
+    for (const raw of targets) {
+      const why = criticalShellPathReason(raw);
+      if (why) return `This command ${does} ${String(raw).trim()}, and ${why}.`;
+    }
+    return null;
+  };
+  return first(shellWriteTargets(command), 'writes to')
+    || first(codeWriteTargets(command, cwd), 'writes from inline code and names');
 }
 
 // --------------------------------------------------------------- critical files
@@ -568,8 +609,8 @@ function handle(input) {
       decision = 'ask';
       reason = 'This command touches the Sven approval token (.sven-approved.json), and the owner signs off, not the model.';
     } else {
-      const hit = criticalWriteReason(command);
-      if (hit) { decision = 'ask'; reason = `This command writes to ${hit.target}, and ${hit.why}.`; }
+      const why = criticalWriteReason(command, input.cwd);
+      if (why) { decision = 'ask'; reason = why; }
     }
   } else {
     const why = criticalFileReason(input.tool_input?.file_path);
