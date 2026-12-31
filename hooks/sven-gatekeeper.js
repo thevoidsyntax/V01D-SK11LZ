@@ -480,14 +480,15 @@ function emit(obj) {
   process.stdout.write(JSON.stringify(obj));
 }
 
+// No expires_at here: the owner may confirm long after the block, so the time limit runs from the
+// moment the token is written (tokenMatches checks the file's age).
 function blockMessage(reason, identity, sessionId) {
-  const expires = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
   return (
     `${reason}\n\n` +
     `[SVEN GATEKEEPER] Run /sven to review this change first. If Sven approves (APPROVED or REVISED), ` +
     `write ${TOKEN_FILE} with:\n` +
-    `{"action_hash":"${identity.hash}","session_id":"${sessionId}","expires_at":"${expires}"}\n` +
-    `then repeat the exact same action. The token is one-time and expires in ${TOKEN_TTL_MS / 60000} minutes.\n` +
+    `{"action_hash":"${identity.hash}","session_id":"${sessionId}"}\n` +
+    `then repeat the exact same action. The token is one-time and expires ${TOKEN_TTL_MS / 60000} minutes after it is written.\n` +
     `ActionHash: ${identity.hash}`
   );
 }

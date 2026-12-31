@@ -317,6 +317,20 @@ test('a token for another action, session, or time does not allow', () => {
   fs.rmSync(TOKEN, { force: true });
 });
 
+// The owner may confirm long after the block, so the five minutes start when the token is written.
+test('the block message prints a token without a deadline, and that token works until 5 minutes after it is written', () => {
+  const input = bash('npm publish');
+  const printed = reasonOf(run(input)).match(/^\{"action_hash".*\}$/m)[0];
+  assert.deepStrictEqual(Object.keys(JSON.parse(printed)).sort(), ['action_hash', 'session_id']);
+  fs.writeFileSync(TOKEN, printed);
+  assert.strictEqual(decision(run(input)), 'allow');
+  fs.writeFileSync(TOKEN, printed);
+  const old = new Date(Date.now() - 6 * 60_000);
+  fs.utimesSync(TOKEN, old, old);
+  assert.strictEqual(decision(run(input)), 'deny', 'written 6 minutes ago');
+  fs.rmSync(TOKEN, { force: true });
+});
+
 test('a write token is bound to the content, not only the path', () => {
   const file = path.join(tmp, 'Dockerfile');
   writeToken(write(file, 'FROM node:22'));
