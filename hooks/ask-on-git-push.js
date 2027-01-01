@@ -1,8 +1,12 @@
-// PreToolUse (Bash|PowerShell): every `git push` must reach a human prompt.
-// The permissions.ask rules `Bash(git push *)` / `PowerShell(git push *)` force that prompt in
-// every mode, auto included, but they match only the command as written. Forms with git global
-// options (`git -C <dir> push`) slip past them, and a hook "ask" is settled by the auto-mode
-// classifier, not the user. So those forms are denied with a way to rerun as a plain `git push`.
+// PreToolUse (Bash|PowerShell): a plain `git push` runs without a question, any other reaches the user.
+// Plain means: branches or tags by name, to origin, nothing forced or deleted. That is a list of
+// what is allowed, so a form that nobody thought of is never taken for plain.
+//
+// A permissions.ask rule reaches the user in every mode, and a hook's own "ask" does not: the VS Code
+// extension in bypass mode runs an Edit that a hook asked about. But a rule matches only the command
+// as written. So any other push is denied until it is written as `git push --verify ...`. --verify is
+// git's default and changes nothing; the rules `Bash(git push --verify *)` and
+// `PowerShell(git push --verify *)` ask about exactly that text.
 //
 // The command text is scanned as shell code, not as prose: quoted strings, here-strings and
 // heredoc bodies are read as arguments, so a mention of "git -C ... push" inside a message, an
@@ -182,7 +186,7 @@ function readTokens(code, start = 0, depth = 0) {
     if (SEPARATORS.has(c) || REDIRECTIONS.has(c) || STRUCTURAL.has(c)) {
       if (c === '(') open++;
       if (c === ')' && --open < 0 && depth) return { toks, end: i };
-      toks.push({ t: c, sep: true, quoted: false });
+      toks.push({ t: c, sep: true, quoted: false, at: i });
       i++;
       continue;
     }
@@ -196,7 +200,7 @@ function readTokens(code, start = 0, depth = 0) {
 
     const { token, next } = readArgument(code, i, depth);
     if (next === i) { i++; continue; }
-    toks.push(token);
+    toks.push(Object.assign(token, { at: i }));
     i = next;
   }
   return { toks, end: -1 };
@@ -311,22 +315,67 @@ function nestedCode(toks) {
   return out;
 }
 
+// The arguments of the command at `index`. A redirection does not end it: `git push 2>&1 --force`
+// still forces. What only the shell can work out, as in `{+,}main` or `(Get-Branch)`, is left as
+// an opening bracket, which no list of accepted arguments holds.
+function argsAfter(toks, index) {
+  const args = [];
+  for (let i = index + 1; i < toks.length; i++) {
+    const { t, sep, at } = toks[i];
+    if (!sep) { args.push(t); continue; }
+    if (t === '(' || t === '{') args.push(t);
+    if (!REDIRECTIONS.has(t) && !(t === '&' && toks[i + 1]?.sep && toks[i + 1].t === '>')) break;
+    if (/^[\d*]$/.test(args[args.length - 1] ?? '') && toks[i - 1].at === at - 1) args.pop();   // the 2 of 2>
+    while (toks[i + 1]?.sep && /[<>&|]/.test(toks[i + 1].t)) i++;
+    if (!toks[i + 1]?.sep) i++;   // the file it goes to
+  }
+  return args;
+}
+
+const HARMLESS_OPTION = /^(?:-[uvqn]+|--(?:set-upstream|verbose|quiet|dry-run|porcelain|progress|atomic|follow-tags))$/;
+
+function isPlain(args) {
+  const [remote = 'origin', ...refs] = args.filter((a) => !HARMLESS_OPTION.test(a));
+  return remote === 'origin' && refs.every((ref) => /^\w[\w./-]*$/.test(ref));
+}
+
+// Whether the permission rule sees this push: the exact text, at the start of a command. After sudo,
+// inside bash -c, or with a quoted word it would not match.
+function isAsked(code, toks, index) {
+  const before = toks[index - 1];
+  return (!before || (before.sep && !REDIRECTIONS.has(before.t))) && code.startsWith('git push --verify ', toks[index].at);
+}
+
 // Every git command in the text, including inside `bash -c "..."`.
 function scanCode(code, depth = 0) {
   if (depth > MAX_DEPTH) return [];
   const toks = scanTokens(code);
-  const out = findGitCommands(toks);
+  const out = findGitCommands(toks).map((cmd) => ({
+    ...cmd, args: argsAfter(toks, cmd.index), asked: depth === 0 && isAsked(code, toks, cmd.index),
+  }));
   for (const inner of nestedCode(toks)) out.push(...scanCode(inner, depth + 1));
   return out;
 }
 
-// Push invocations in the command text: [{ hasOptions }]
+// Every push in the command text, as { hasOptions, plain, asked }.
 function findPushes(code) {
-  const out = [];
-  for (const cmd of scanCode(code)) {
-    if (cmd.sub && cmd.sub.toLowerCase() === 'push') out.push({ hasOptions: cmd.hasOptions });
-  }
-  return out;
+  return scanCode(code)
+    .filter(({ sub }) => sub?.toLowerCase() === 'push')
+    .map(({ hasOptions, args, asked }) => ({ hasOptions, plain: isPlain(args.slice(1)), asked }));
+}
+
+const GLOBAL_OPTIONS = 'git push with global options (-C, -c, --git-dir) hides where it pushes from the permission rules. '
+  + 'Run it as a plain `git push ...` from inside the repository (cd <dir> && git push ...).';
+const NOT_PLAIN = 'Only a plain push runs without a question: branches or tags by name, to origin, nothing forced or deleted. '
+  + 'If this is one, write the names out instead of a variable. Otherwise the user decides: run it as a command of its own, '
+  + 'written `git push --verify ...` (--verify is git\'s default and changes nothing), which permissions.ask shows to them.';
+
+// The decision and its reason, or null when every push may run.
+function decide(pushes) {
+  if (pushes.some((p) => p.hasOptions)) return ['deny', GLOBAL_OPTIONS];
+  const others = pushes.filter((p) => !p.plain);
+  if (others.some((p) => !p.asked)) return ['deny', NOT_PLAIN];
+  return others.length ? ['ask', 'This git push does more than add a branch or a tag to origin.'] : null;
 }
 
 function main() {
@@ -337,22 +386,14 @@ function main() {
     try { cmd = JSON.parse(raw).tool_input?.command ?? ''; } catch { return; }
     if (!cmd) return;
 
-    const pushes = findPushes(cmd);
-    if (pushes.length === 0) return;
-
-    const hasGlobalOpts = pushes.some((p) => p.hasOptions);
+    const answer = decide(findPushes(cmd));
+    if (!answer) return;
     process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: hasGlobalOpts ? 'deny' : 'ask',
-        permissionDecisionReason: hasGlobalOpts
-          ? 'git push with global options (-C, -c, --git-dir) bypasses the push approval rule. Run it as a plain `git push ...` from inside the repository (cd <dir> && git push ...) so the user is asked.'
-          : 'git push needs your approval',
-      },
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: answer[0], permissionDecisionReason: answer[1] },
     }));
   });
 }
 
 if (require.main === module) main();
 
-module.exports = { scanTokens, findGitCommands, findPushes, scanCode, nestedCode, commandIndexes, commandName };
+module.exports = { scanTokens, findGitCommands, findPushes, decide, scanCode, nestedCode, commandIndexes, commandName };

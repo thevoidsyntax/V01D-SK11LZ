@@ -4,7 +4,7 @@
 // PowerShell equivalents of `rm -rf` (`Remove-Item` and its aliases with -Recurse), and cmd.exe's
 // `rmdir /s`/`del /s`.
 //
-// Same split and the same calibration as ask-on-git-push.js: permissions.ask globs in
+// permissions.ask globs in
 // settings.json force a real human prompt for the common literal spellings. This hook answers
 // 'ask' for everything it recognizes as destructive — including a wrapper (sudo, env, ...), a
 // chained command, or code handed to a nested shell/eval, all of which still show the command

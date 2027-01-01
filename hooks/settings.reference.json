@@ -24,8 +24,8 @@
       "Read(//**/.docker/config.json)"
     ],
     "ask": [
-      "Bash(git push *)",
-      "PowerShell(git push *)",
+      "Bash(git push --verify *)",
+      "PowerShell(git push --verify *)",
       "Bash(git reset --hard*)",
       "PowerShell(git reset --hard*)",
       "Bash(git clean -f*)",
@@ -109,7 +109,7 @@
     "1. git pull (or clone) this repo into ~/.claude/skills.",
     "2. Copy hooks/{ask-on-git-push,changelog-on-commit,pre-commit-check-on-commit,destructive-guard,gitleaks-guard,cache-guard,claude-resume-on-sessionstart,sven-gatekeeper,sven-telegram-notify,sven-ask,sven-ask-watchdog,sven-question,sven-question-done,handover}.js from ~/.claude/skills/hooks/ into ~/.claude/hooks/ (the active, non-tracked location).",
     "3. On Windows, use the literal absolute path in each command string (e.g. C:\\\\Users\\\\<you>\\\\.claude\\\\hooks\\\\destructive-guard.js); $HOME is written here so the quoted path expands in a POSIX shell (a quoted ~ does not).",
-    "4. Merge permissions.deny, permissions.ask (append any entries you don't already have), and hooks.PreToolUse's 'Bash|PowerShell' matcher (add the command entries you don't already have, keep any matcher/notifier entries already in your settings.json) into your settings.json by hand, or paste your current settings.json to Claude Code and ask it to merge this file in. permissions.deny blocks Read on .env*, .credentials.json, *.pem, *.key, *.pfx, secrets/**, GitHub CLI/hosts.yml and .docker/config.json anywhere on the filesystem (the Bash tool is not covered -- Bash deny rules are prefix-matched text, not a real security boundary, per Claude Code's own docs); it cannot be overridden by allow/ask or defaultMode. Keep \"onFailure\": \"block\" on the four guards (ask-on-git-push, destructive-guard, gitleaks-guard, sven-gatekeeper; Claude Code 2.1.295 or later): without it a guard that is missing, crashes or times out lets the command through. Do step 2 first, because with it a hook file that is not there blocks every command.",
+    "4. Merge permissions.deny, permissions.ask (append any entries you don't already have; once step 2 is done, remove \"Bash(git push *)\" and \"PowerShell(git push *)\" if they are still there, or every push keeps asking), and hooks.PreToolUse's 'Bash|PowerShell' matcher (add the command entries you don't already have, keep any matcher/notifier entries already in your settings.json) into your settings.json by hand, or paste your current settings.json to Claude Code and ask it to merge this file in. permissions.deny blocks Read on .env*, .credentials.json, *.pem, *.key, *.pfx, secrets/**, GitHub CLI/hosts.yml and .docker/config.json anywhere on the filesystem (the Bash tool is not covered -- Bash deny rules are prefix-matched text, not a real security boundary, per Claude Code's own docs); it cannot be overridden by allow/ask or defaultMode. Keep \"onFailure\": \"block\" on the four guards (ask-on-git-push, destructive-guard, gitleaks-guard, sven-gatekeeper; Claude Code 2.1.295 or later): without it a guard that is missing, crashes or times out lets the command through. Do step 2 first, because with it a hook file that is not there blocks every command.",
     "5. Install gitleaks (e.g. `winget install --id Gitleaks.Gitleaks` on Windows) so gitleaks-guard.js actually scans instead of failing open.",
     "6. Validate: node -e \"JSON.parse(require('fs').readFileSync(process.env.USERPROFILE + '/.claude/settings.json'))\""
   ]

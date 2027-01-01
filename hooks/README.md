@@ -5,7 +5,7 @@ Hook Claude Code untuk user-level (`~/.claude/hooks/`). Repo ini menyimpan sumbe
 | Hook | Event | Fungsi |
 |---|---|---|
 | `cache-guard.js` | `UserPromptSubmit` | Menandai prompt sebagai cache miss ketika konteks besar atau model berganti, supaya biayanya tidak disamarkan sebagai prompt murah |
-| `ask-on-git-push.js` | `PreToolUse` (Bash\|PowerShell) | Menolak `git push` yang memakai opsi global (`-C`, `-c`, `--git-dir`) dan meminta `git push` biasa |
+| `ask-on-git-push.js` | `PreToolUse` (Bash\|PowerShell) | Meloloskan push biasa tanpa dialog: branch atau tag dengan namanya, ke `origin`, tanpa force dan tanpa hapus. Push lain ditolak sampai ditulis `git push --verify ...`, yaitu bentuk yang ditanyakan `permissions.ask`. `--verify` adalah bawaan git, jadi tidak mengubah apa pun. Opsi global (`-C`, `-c`, `--git-dir`) selalu ditolak |
 | `changelog-on-commit.js` | `PreToolUse` (Bash\|PowerShell) | Menolak commit `feat`/`fix`/breaking tanpa `CHANGELOG.md`, dan commit yang menyentuh Dockerfile, compose, atau `migrations/` |
 | `pre-commit-check-on-commit.js` | `PreToolUse` (Bash\|PowerShell) | Sebelum `git commit` di repo skill ini (`~/.claude/skills`, atau `PRECOMMIT_CHECK_ROOT`), menjalankan blok bash di `pre-commit-check/SKILL.md` dari root repo. Commit ditolak kalau blok itu mencetak apa pun selain baris `warning:`, berhenti karena error, atau belum selesai dalam 180 detik (`PRECOMMIT_CHECK_TIMEOUT`, dalam detik). Fail-open hanya kalau bash tidak ada atau SKILL.md tidak punya blok. Lepas dengan `PRECOMMIT_CHECK=off` di perintah commit atau di env |
 | `destructive-guard.js` | `PreToolUse` (Bash\|PowerShell) | Minta konfirmasi untuk `git reset --hard`, `git clean -f`, `git branch -D`, `git checkout --`/`git restore` yang membuang perubahan worktree, `gh repo delete`, `rm -rf`, dan setara PowerShell-nya (`Remove-Item`/`ri`/`rd`/... `-Recurse -Force`); menolak kalau dibungkus opsi global git (`-C`, `-c`, ...) yang bisa diam-diam mengganti target |
@@ -28,7 +28,7 @@ Salin semua `*.js` sekaligus ke `~/.claude/hooks/`, lalu daftarkan di `~/.claude
 ```json
 {
   "permissions": {
-    "ask": ["Bash(git push *)", "PowerShell(git push *)"]
+    "ask": ["Bash(git push --verify *)", "PowerShell(git push --verify *)"]
   },
   "hooks": {
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/.claude/hooks/cache-guard.js" }] }],
@@ -52,13 +52,13 @@ Salin semua `*.js` sekaligus ke `~/.claude/hooks/`, lalu daftarkan di `~/.claude
 }
 ```
 
-Blok `permissions.ask` wajib: `ask-on-git-push.js` hanya menolak push yang memakai opsi global git. Persetujuan push datang dari aturan izin itu, bukan dari hook.
+Blok `permissions.ask` wajib: aturan itulah yang menanyakan push paksa, penghapusan branch, dan push ke remote lain di semua mode. Kalau `settings.json` masih memuat `Bash(git push *)` dan `PowerShell(git push *)`, salin hook-nya dulu, baru ganti keduanya. Dengan hook lama dan aturan baru, push paksa hanya dijaga oleh pertanyaan dari hook itu sendiri.
 
 `cache-guard.js` menulis penanda di `~/.claude/hooks/cache-guard.d/`. Lokasi itu bisa diganti lewat env `CACHE_GUARD_DIR`.
 
 `gitleaks-guard.js` butuh binary [gitleaks](https://github.com/gitleaks/gitleaks) terpasang (mis. `winget install --id Gitleaks.Gitleaks`); tanpa itu hook fail-open (tidak memblokir commit apa pun).
 
-`destructive-guard.js` dan `ask-on-git-push.js` adalah lapisan "ask" lunak (auto mode menentukan sendiri). Konfirmasi manusia yang sesungguhnya datang dari `permissions.ask` di `settings.json` untuk ejaan literal yang umum (`Bash(git reset --hard*)`, `Bash(rm -rf *)`, `PowerShell(Remove-Item * -Recurse -Force*)`, dst).
+`destructive-guard.js` adalah lapisan "ask" lunak (auto mode menentukan sendiri). Konfirmasi manusia yang sesungguhnya datang dari `permissions.ask` di `settings.json` untuk ejaan literal yang umum (`Bash(git reset --hard*)`, `Bash(rm -rf *)`, `PowerShell(Remove-Item * -Recurse -Force*)`, dst).
 
 Empat penjaga, yaitu `ask-on-git-push.js`, `destructive-guard.js`, `gitleaks-guard.js`, dan `sven-gatekeeper.js`, didaftarkan dengan `"onFailure": "block"` (Claude Code v2.1.295 ke atas). Tanpa itu, penjaga yang filenya hilang, crash, atau lewat batas waktu (bawaan 600 detik) meloloskan perintahnya. Hook lain sengaja tidak memakainya, karena kegagalannya tidak boleh menghentikan kerja. `gitleaks-guard.js` tetap meloloskan commit kalau binary gitleaks tidak ada: hook itu selesai normal, jadi tidak dihitung gagal.
 
@@ -79,11 +79,15 @@ Akibatnya, `sven-gatekeeper.js` yang rusak menahan semua `Bash`, `PowerShell`, `
 - perintah yang disambung ke baris berikutnya dengan `\` atau backtick, dan apa pun sesudah string PowerShell yang berakhir `\` (`"C:\dir\"`);
 - program yang namanya ditulis di dalam kutip (`& "C:/Program Files/Git/cmd/git.exe" push`), `Start-Process`, dan perintah sesudah opsi pembungkus yang nilainya kata (`sudo -u nama git push`).
 
+Push biasa dinilai dari perintahnya saja. Config git yang mengganti URL `origin`, atau yang memaksa lewat `remote.origin.push` dan `remote.origin.mirror`, tidak terlihat.
+
 Untuk commit, `gitleaks-guard.js` juga tidak melihat:
 
 - file yang ditulis oleh perintah yang sama sebelum `git add`-nya, karena yang dipindai adalah isinya saat itu (paling banyak 116 dari 734 commit lama);
 - commit di folder atau repo yang baru dibuat oleh perintah yang sama, dan commit sesudah `cd` yang gagal;
 - path di `git commit <path>` tanpa `--`.
+
+Di ekstensi VS Code dengan mode bypass, `ask` dari `sven-gatekeeper.js` untuk `Edit` dan `Write` tidak memunculkan dialog: 383 dari 455 `Edit` seperti itu selesai di bawah 2 detik. CLI-nya sendiri menghormati `ask` itu, dan untuk perintah shell dialognya muncul di keduanya. Supaya edit sebuah file selalu ditanyakan, tambahkan aturan `permissions.ask`, misalnya `Edit(//**/.claude/settings.json)`.
 
 ## Tes
 
@@ -96,4 +100,4 @@ python -I -m unittest discover -s hooks/_tests -p "test_*.py"
 
 Baca jumlahnya, bukan hanya kode keluar: glob yang tidak cocok melaporkan `tests 0` dan tetap keluar 0. Itu yang terjadi di Git Bash dengan `"$HOME/…/*.test.js"`, karena node menerima `/c/Users/…` apa adanya.
 
-Tes menguji salinan di repo ini (`__dirname/..`), bukan salinan aktif di `~/.claude/hooks/` — path itu, bukan `~/.claude/hooks/_tests/`, yang sebenarnya ada. Node 22 butuh glob, bukan nama folder. 219 kasus JS dan 5 kasus Python (pipe test: JSON hook input, bukan perintah shell).
+Tes menguji salinan di repo ini (`__dirname/..`), bukan salinan aktif di `~/.claude/hooks/` — path itu, bukan `~/.claude/hooks/_tests/`, yang sebenarnya ada. Node 22 butuh glob, bukan nama folder. 221 kasus JS dan 5 kasus Python (pipe test: JSON hook input, bukan perintah shell).
