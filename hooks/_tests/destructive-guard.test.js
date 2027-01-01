@@ -188,6 +188,18 @@ test('a wrapper or nested shell still exposes the command, and only asks', () =>
   assert.strictEqual(decision(run('bash -c "git -C /repo reset --hard"')), 'deny');
 });
 
+test('a destructive command on a heredoc line, or fed to a shell by one, asks the user', () => {
+  for (const cmd of [
+    "cat <<'EOF' && rm -rf build\nx\nEOF",
+    'cat > notes.md <<EOF; git reset --hard\nx\nEOF',
+    'rm <<EOF -rf build\nx\nEOF',
+    "bash <<'EOF'\nrm -rf build\nEOF",
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert(silent(run("cat << 'EOF' > notes.md\nrm -rf build\nEOF")));
+});
+
 test('other commands are not touched', () => {
   assert(silent(run('git status')));
   assert(silent(run('git push')));

@@ -42,6 +42,7 @@ test('a push inside a quoted string is prose, not a command', () => {
   assert(silent(run('git commit -m "fix: git -C /repo push now works"')));
   assert(silent(run('echo git push')));
   assert(silent(run('git commit -m "push"')));
+  assert(silent(run('echo "an escaped \\" does not close it; git push"')));
 });
 
 test('a push inside a heredoc body is prose, not a command', () => {
@@ -49,6 +50,59 @@ test('a push inside a heredoc body is prose, not a command', () => {
   assert(silent(run(cmd)));
   const bare = "cat <<EOF\ngit -C /repo push\nEOF";
   assert(silent(run(bare)));
+});
+
+test('a push on the heredoc line is still a command', () => {
+  for (const cmd of [
+    "git commit -F - <<'EOF' && git push --force\nmsg\nEOF",
+    'cat <<EOF; git push\nbody\nEOF',
+    "cat <<'A' <<B && git push\na\nA\nb\nB",
+    'cat <<EOF \\\n  && git push\nbody\nEOF',
+    'cat <<<"x" ; git push',
+    'echo $((1<<2)); git push',
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert.strictEqual(decision(run("cat <<'EOF' && git -C /repo push\nbody\nEOF")), 'deny');
+});
+
+test('a push after a heredoc body is still a command', () => {
+  for (const cmd of [
+    'cat <<END-X\nbody\nEND-X\ngit push',
+    "cat <<'A B'\nbody\nA B\ngit push",
+    'cat <<\\EOF\nbody\nEOF\ngit push',
+    'cat <<-EOF\n\tbody\n\tEOF\ngit push',
+    'cat <<A <<B\na\nA\nb\nB\ngit push',
+    'cat <<EOF\r\nbody\r\nEOF\r\ngit push',
+    'echo $((1<<2))\ngit push',
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+});
+
+test('a push inside a heredoc body stays prose however the delimiter is written', () => {
+  for (const cmd of [
+    "cat << 'EOF'\ngit -C /repo push\nEOF",
+    'cat <<\\EOF\ngit push\nEOF',
+    'cat <<-EOF\n\tgit push\n\tEOF',
+    'cat <<A <<B\ngit push\nA\ngit push\nB',
+    'cat <<EOF && echo done\ngit push\nEOF',
+    'cat <<EOF\n  EOF\ngit push\nEOF',
+  ]) {
+    assert(silent(run(cmd)), cmd);
+  }
+});
+
+test('a heredoc or here-string fed to a shell is code', () => {
+  for (const cmd of [
+    "bash <<'EOF'\ngit push\nEOF",
+    "bash -euo pipefail <<'EOF'\ncd /repo\ngit push\nEOF",
+    "bash <<< 'git push'",
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert.strictEqual(decision(run("ssh host bash -s <<'EOF'\ngit -C /repo push\nEOF")), 'deny');
+  assert(silent(run("bash build.sh && cat <<'EOF'\ngit push\nEOF")), 'the heredoc belongs to cat');
 });
 
 test('a push inside a here-string is prose, not a command', () => {

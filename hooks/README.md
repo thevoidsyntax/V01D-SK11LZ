@@ -81,4 +81,4 @@ python -I -m unittest discover -s hooks/_tests -p "test_*.py"
 
 Baca jumlahnya, bukan hanya kode keluar: glob yang tidak cocok melaporkan `tests 0` dan tetap keluar 0. Itu yang terjadi di Git Bash dengan `"$HOME/…/*.test.js"`, karena node menerima `/c/Users/…` apa adanya.
 
-Tes menguji salinan di repo ini (`__dirname/..`), bukan salinan aktif di `~/.claude/hooks/` — path itu, bukan `~/.claude/hooks/_tests/`, yang sebenarnya ada. Node 22 butuh glob, bukan nama folder. 187 kasus JS dan 5 kasus Python (pipe test: JSON hook input, bukan perintah shell).
+Tes menguji salinan di repo ini (`__dirname/..`), bukan salinan aktif di `~/.claude/hooks/` — path itu, bukan `~/.claude/hooks/_tests/`, yang sebenarnya ada. Node 22 butuh glob, bukan nama folder. 194 kasus JS dan 5 kasus Python (pipe test: JSON hook input, bukan perintah shell).

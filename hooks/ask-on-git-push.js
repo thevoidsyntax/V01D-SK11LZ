@@ -20,10 +20,61 @@ const EVALS = new Set(['eval']);
 
 function isWordChar(c) { return !/[\s;|&()<>{}]/.test(c); }
 
+// A quoted string that opens at `start`: its text without the quotes, and the index after it.
+// A backslash is dropped only before what it escapes, so "C:\dir\file" keeps its path.
+function readQuoted(code, start) {
+  const quote = code[start];
+  let text = '';
+  let i = start + 1;
+  for (; i < code.length; i++) {
+    if (code[i] === quote) return { text, next: i + 1 };
+    if (code[i] === '\\' && quote !== "'" && /[$`"\\\n]/.test(code[i + 1] ?? '')) i++;
+    text += code[i];
+  }
+  return { text, next: i };
+}
+
+// The word after << or <<<, as the shell reads it: blanks skipped, quotes and backslashes dropped.
+function readWord(code, start) {
+  let i = start;
+  while (code[i] === ' ' || code[i] === '\t') i++;
+  const from = i;
+  let text = '';
+  while (i < code.length && isWordChar(code[i])) {
+    if (/['"`]/.test(code[i])) {
+      const quoted = readQuoted(code, i);
+      text += quoted.text;
+      i = quoted.next;
+    } else if (code[i] === '\\') {
+      if (code[i + 1] !== '\n') text += code[i + 1] ?? '';
+      i += 2;
+    } else {
+      text += code[i++];
+    }
+  }
+  return { text, next: i, found: i > from };
+}
+
+// The heredoc body that opens at `start`, and the index after its end line: the delimiter alone,
+// with tabs before it when the operator was <<-. Null when no line ends it. Then it was no
+// heredoc (`$((1<<2))`) or it never closes, and the caller goes on reading code, so that no
+// command can hide behind a delimiter that is not there.
+function readBody(code, start, { delimiter, tabs }) {
+  for (let line = start; line < code.length;) {
+    const nl = code.indexOf('\n', line);
+    const end = nl === -1 ? code.length : nl;
+    const text = code.slice(line, end).replace(/\r$/, '');
+    if ((tabs ? text.replace(/^\t+/, '') : text) === delimiter) return { body: code.slice(start, line), next: end + 1 };
+    line = end + 1;
+  }
+  return null;
+}
+
 // Split shell code into tokens. Quoted strings become one token that keeps its text but is
 // marked quoted, so it can be read as an argument and never as a command word.
 function scanTokens(code) {
   const toks = [];
+  const heredocs = [];   // opened on this line; their bodies start on the next one
   const n = code.length;
   let i = 0;
   const push = (t, extra = {}) => toks.push({ t, sep: false, quoted: false, ...extra });
@@ -31,7 +82,19 @@ function scanTokens(code) {
   while (i < n) {
     const c = code[i];
     if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
-    if (c === '\n') { toks.push({ t: '\n', sep: true, quoted: false }); i++; continue; }
+    if (c === '\n') {
+      const last = toks[toks.length - 1];
+      toks.push({ t: '\n', sep: true, quoted: false });
+      i++;
+      if (last && !last.quoted && last.t.endsWith('\\')) continue;   // the heredoc line goes on
+      for (const doc of heredocs.splice(0)) {
+        const found = readBody(code, i, doc);
+        if (!found) continue;
+        doc.owner.stdin = found.body;
+        i = found.next;
+      }
+      continue;
+    }
     if (c === '#') { while (i < n && code[i] !== '\n') i++; continue; }
 
     // PowerShell here-string: @' ... '@ or @" ... "@
@@ -45,27 +108,17 @@ function scanTokens(code) {
       continue;
     }
 
-    // Heredoc: <<WORD, <<'WORD', <<-WORD. The body is input, not code.
+    // Heredoc (<<WORD, <<-WORD) or here-string (<<<word). The shell takes the operator and its
+    // word out of the command, so neither becomes a token, and the rest of the line is still
+    // code. What they feed is input: it is kept on the token before them, for nestedCode.
     if (c === '<' && code[i + 1] === '<') {
-      let j = i + 2;
-      if (code[j] === '<') j++;
-      if (code[j] === '-') j++;
-      let delim = '';
-      if (code[j] === "'" || code[j] === '"') {
-        const q = code[j]; j++;
-        while (j < n && code[j] !== q) { delim += code[j]; j++; }
-        j++;
-      } else {
-        while (j < n && /[A-Za-z0-9_]/.test(code[j])) { delim += code[j]; j++; }
-      }
-      i = j;
-      if (delim) {
-        const re = new RegExp(`^[ \\t]*${delim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*$`, 'm');
-        const rest = code.slice(i);
-        const m = rest.match(re);
-        i = m ? i + m.index + m[0].length : n;
-      }
-      toks.push({ t: '<<', sep: true, quoted: false });
+      const owner = toks[toks.length - 1] ?? {};
+      const hereString = code[i + 2] === '<';
+      const tabs = code[i + 2] === '-';
+      const word = readWord(code, i + (hereString || tabs ? 3 : 2));
+      if (hereString) owner.stdin = word.text;
+      else if (word.found) heredocs.push({ delimiter: word.text, tabs, owner });
+      i = word.next;
       continue;
     }
 
@@ -76,16 +129,9 @@ function scanTokens(code) {
     }
 
     if (c === "'" || c === '"' || c === '`') {
-      const quote = c;
-      const start = i;
-      i++;
-      let val = '';
-      while (i < n) {
-        if (code[i] === '\\' && quote !== "'" && i + 1 < n) { val += code[i + 1]; i += 2; continue; }
-        if (code[i] === quote) { i++; break; }
-        val += code[i]; i++;
-      }
-      push(val, { quoted: true, raw: code.slice(start, i) });
+      const { text, next } = readQuoted(code, i);
+      push(text, { quoted: true, raw: code.slice(i, next) });
+      i = next;
       continue;
     }
 
@@ -158,7 +204,8 @@ function cmdCode(toks, i) {
   return words.length ? words.join(' ') : null;
 }
 
-// Code passed to a shell or eval: "bash -c ...", "eval ...", "powershell -Command ...", "cmd /c ...".
+// Code passed to a shell or eval: "bash -c ...", "eval ...", "powershell -Command ...", "cmd /c ...",
+// and a heredoc or here-string on the command line of a shell.
 function nestedCode(toks) {
   const out = [];
   for (let i = 0; i < toks.length; i++) {
@@ -176,6 +223,9 @@ function nestedCode(toks) {
       continue;
     }
     if (!SHELLS.has(name)) continue;
+    for (let k = i; !t.quoted && k < toks.length && (!toks[k].sep || REDIRECTIONS.has(toks[k].t)); k++) {
+      if (toks[k].stdin) out.push(toks[k].stdin);
+    }
     let j = i + 1;
     while (j < toks.length && !toks[j].sep && toks[j].t.startsWith('-')) {
       const flag = toks[j].t.toLowerCase();

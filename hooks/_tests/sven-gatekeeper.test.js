@@ -332,6 +332,51 @@ test('code that reads, writes elsewhere, or mentions a guarded file in prose pas
   }
 });
 
+test('the rest of a heredoc line is read as code', () => {
+  for (const cmd of [
+    "git commit -F - <<'EOF' && git push --force\nmsg\nEOF",
+    'git push <<EOF --force\nx\nEOF',
+    "bash <<'EOF'\nnpm publish\nEOF",
+  ]) {
+    assert.strictEqual(decision(run(bash(cmd))), 'deny', cmd);
+  }
+  for (const cmd of [
+    "cat <<'EOF' > ~/.claude/hooks/x.js\nx\nEOF",
+    "cat <<'EOF' | tee ~/.claude/hooks/x.js\nx\nEOF",
+    "tee <<'EOF' ~/.claude/hooks/x.js\nx\nEOF",
+    'tee <<<x ~/.claude/hooks/x.js',
+  ]) {
+    const r = run(bash(cmd));
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /^This command writes to \S+, and it is a live hook/, cmd);
+  }
+  assert(silent(run(bash("cat << 'EOF' > notes.md\ngit push --force\nEOF"))), 'the body is prose');
+});
+
+test('a quoted write target asks like an unquoted one', () => {
+  for (const [cmd, tool] of [
+    ['cat > "$HOME/.claude/settings.json" <<EOF\n{}\nEOF'],
+    ["echo x >> 'C:/Users/x/.claude/hooks/x.js'"],
+    [`bash -c "echo x > '/c/Users/x/.claude/hooks/x.js'"`],
+    ['cp a.js "C:\\Users\\x\\.claude\\hooks\\x.js"'],
+    ['"x" > "$HOME\\.claude\\settings.json"', 'PowerShell'],
+    ['Set-Content "$HOME\\.claude\\settings.json" x', 'PowerShell'],
+    ['Copy-Item a.js "C:\\Users\\x\\.claude\\hooks\\x.js"', 'PowerShell'],
+  ]) {
+    const r = shell(cmd, { tool });
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /^This command writes to \S+, and it /, cmd);
+  }
+  for (const cmd of [
+    'echo x > "/tmp/out.txt"',
+    'git commit -m "a > CLAUDE.md"',
+    'wc -l < "CLAUDE.md"',
+    'echo x > notes.md "CLAUDE.md"',
+  ]) {
+    assert(silent(run(bash(cmd))), cmd);
+  }
+});
+
 test('more irreversible deploys, unpublishes and database wipes are denied', () => {
   for (const cmd of [
     'flyctl deploy',
