@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **A plain `git push` no longer opens a dialog (`hooks/ask-on-git-push.js`, `hooks/settings.reference.json`).** A push is agreed to in chat, and the dialog then asked for the same thing again. Branches or tags pushed by name to `origin`, with nothing forced or deleted, now run without it: 180 of the 226 commands with a push in the last 62 days. Any other push (a force in any spelling, a deletion, another remote, `a:b`, `--tags`, a variable) is denied until it is written `git push --verify ...`. `--verify` is git's default and changes nothing. It is there so that `Bash(git push --verify *)` in `permissions.ask` shows those pushes to the user. Such a rule asks in every mode, and a hook's own question does not: in VS Code with bypass permissions, 383 of 455 edits that a hook had asked about ran in under two seconds, without a dialog. Copy the hook to `~/.claude/hooks/` first, and only then replace `Bash(git push *)` and `PowerShell(git push *)` in `settings.json`. With the old hook and the new rules, only the hook's own question stands before a forced push.
+- **Editing a `.claude/settings.json` always asks (`hooks/settings.reference.json`).** That file can switch off every guard, and in VS Code with bypass permissions the gatekeeper's question about an `Edit` or a `Write` does not open a dialog. `Edit(//**/.claude/settings.json)` in `permissions.ask` does: the same edit ran in 0.6 seconds before the rule and waited for an answer after it. The rule covers your own file and the one in any project. Add the line to your `settings.json`.
+
 ## [4.6.2] - 2027-01-01
 
 The guards see commands that they used to miss, a commit is scanned for secrets with the content it will hold, and a pre-commit check that does not finish denies the commit.

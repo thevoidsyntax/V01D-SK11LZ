@@ -53,7 +53,7 @@ RELEASE: 4.0.0 → 4.1.0  (minor)
 - `git tag -a v<version> -m "v<version> - <one-line summary>"`. Ask first. If the tag exists, stop and report it; never move an existing tag.
 
 **Step 6 - Push.** Only after **Commit** and **Tag**.
-- `git push` and `git push origin v<version>`. The global hook asks the user, so never use git global options (`-C`, `-c`) here. If the push is denied or fails, leave the tag local and say so.
+- `git push` and `git push origin v<version>`. No dialog follows, so ask for the push in chat unless the user agreed to it together with the tag. Never use git global options (`-C`, `-c`) here: the push hook denies them. If the push is denied or fails, leave the tag local and say so.
 
 **Rules.**
 - One release per run. Nothing is tagged and nothing is pushed without an explicit go-ahead.
