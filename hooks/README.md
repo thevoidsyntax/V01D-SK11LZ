@@ -87,7 +87,7 @@ Untuk commit, `gitleaks-guard.js` juga tidak melihat:
 - commit di folder atau repo yang baru dibuat oleh perintah yang sama, dan commit sesudah `cd` yang gagal;
 - path di `git commit <path>` tanpa `--`.
 
-Di ekstensi VS Code dengan mode bypass, `ask` dari `sven-gatekeeper.js` untuk `Edit` dan `Write` tidak memunculkan dialog: 383 dari 455 `Edit` seperti itu selesai di bawah 2 detik. CLI-nya sendiri menghormati `ask` itu, dan untuk perintah shell dialognya muncul di keduanya. Supaya edit sebuah file selalu ditanyakan, tambahkan aturan `permissions.ask`, misalnya `Edit(//**/.claude/settings.json)`.
+Di ekstensi VS Code dengan mode bypass, `ask` dari `sven-gatekeeper.js` untuk `Edit` dan `Write` tidak memunculkan dialog: 383 dari 455 `Edit` seperti itu selesai di bawah 2 detik. CLI-nya sendiri menghormati `ask` itu, dan untuk perintah shell dialognya muncul di keduanya. Yang tetap ditanyakan di sana hanya file yang punya aturan `permissions.ask`, yaitu hook aktif dan `.claude/settings.json`. Untuk file lain, tambahkan aturan `Edit(...)` sendiri.
 
 ## Tes
 
