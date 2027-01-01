@@ -23,8 +23,8 @@ OK='name|description|when_to_use|effort|metadata|argument-hint|arguments|disable
 for f in $(git ls-files '*/SKILL.md'); do awk 'NR==1&&!/^---/{exit} NR>1&&/^---/{exit} NR>1&&/^[A-Za-z_-]+:/{sub(/:.*/,"");print}' "$f" | grep -vxE "$OK" | sed "s|^|$f: unknown frontmatter field |"; done
 # 4. perubahan skill disertai entri CHANGELOG
 git diff HEAD --name-only | grep -q 'SKILL.md' && ! git diff HEAD --name-only | grep -qx 'CHANGELOG.md' && echo "CHANGELOG.md not updated"
-# 4b. test skrip uicheck (melewati dirinya sendiri kalau playwright tidak ada)
-python -m unittest uicheck/scripts/test_check.py uicheck/scripts/test_taste_rules.py uicheck/scripts/test_a11y_rules.py >/dev/null 2>&1 || echo "uicheck tests failed"
+# 4b. test skrip uicheck (melewati dirinya sendiri kalau playwright tidak ada); hanya kalau uicheck/ berubah: test ini paling lama dan tidak membaca apa pun di luar folder itu
+[ -z "$(git status --porcelain -- uicheck)" ] || python -m unittest uicheck/scripts/test_check.py uicheck/scripts/test_taste_rules.py uicheck/scripts/test_a11y_rules.py >/dev/null 2>&1 || echo "uicheck tests failed"
 # 5. setiap sub-perintah `/<skill> <sub>` punya heading sendiri di skill itu, mis. "### `/autor scan`"
 grep -ohE '`/[a-z][a-z0-9-]+ [a-z][a-z0-9-]*' $FILES README.md CLAUDE.md global-CLAUDE.md | tr -d '`' | sort -u |
   while read -r s sub; do n=${s#/}; [ -d "$n" ] || continue; grep -qE "^#+ .*\`/$n $sub\`" "$n/SKILL.md" || echo "unhandled sub-command: /$n $sub"; done
@@ -43,9 +43,10 @@ fi
 for f in $(git ls-files 'agents/*.sh' 'dina/*.sh'); do bash -n "$f" || echo "$f: shell syntax error"; done
 for f in $(git ls-files 'dina/*.py'); do python -c 'import ast,sys;ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$f" || echo "$f: python syntax error"; done
 # 8. hook aktif di ~/.claude/hooks harus sama dengan sumbernya di hooks/ (hook yang belum dipasang dilewati; tanpa folder aktif dilewati)
+# hook yang berbeda dari origin/main dilewati: perubahannya di-commit dulu, baru disalin ke folder aktif
 # CR dibuang dulu: dengan core.autocrlf=true, checkout menulis CRLF sedangkan salinan aktif LF, padahal isinya sama
 if [ -d "$HOME/.claude/hooks" ]; then
-  for f in $(git ls-files 'hooks/*.js'); do b=${f##*/}; [ -f "$HOME/.claude/hooks/$b" ] || continue; cmp -s <(tr -d '\r' < "$f") <(tr -d '\r' < "$HOME/.claude/hooks/$b") || echo "live hook differs from $f - diff -u both; commit the newer side to the repo first, then copy repo to live"; done
+  for f in $(git ls-files 'hooks/*.js' | grep -vxF "$(git diff --name-only origin/main -- hooks 2>/dev/null)"); do b=${f##*/}; [ -f "$HOME/.claude/hooks/$b" ] || continue; cmp -s <(tr -d '\r' < "$f") <(tr -d '\r' < "$HOME/.claude/hooks/$b") || echo "live hook differs from $f - diff -u both; commit the newer side to the repo first, then copy repo to live"; done
 fi
 ```
 

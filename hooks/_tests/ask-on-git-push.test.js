@@ -105,8 +105,10 @@ test('a heredoc or here-string fed to a shell is code', () => {
   assert(silent(run("bash build.sh && cat <<'EOF'\ngit push\nEOF")), 'the heredoc belongs to cat');
 });
 
-test('a push inside a here-string is prose, not a command', () => {
+test('a push inside a here-string is prose, and one after it is a command', () => {
   assert(silent(run("@'\ngit -C /repo push\n'@")));
+  assert(silent(run("git commit -m @'\nfix: use '@types/node'; git push\n'@")));
+  assert.strictEqual(decision(run('$m=@"\nan odd " here\n"@; git push')), 'ask');
 });
 
 test('other git commands are not touched', () => {
@@ -122,6 +124,7 @@ test('code passed to a shell or eval is still scanned', () => {
   assert.strictEqual(decision(run("sh -c 'git -C /repo push'")), 'deny');
   assert.strictEqual(decision(run('eval "git -C /repo push"')), 'deny');
   assert.strictEqual(decision(run('bash -lc "git push"')), 'ask');
+  assert.strictEqual(decision(run(`bash -c 'echo '\\''hi'\\''; git push'`)), 'ask');
 });
 
 test('code passed to cmd /c or /k is still scanned', () => {
@@ -135,8 +138,75 @@ test('code passed to cmd /c or /k is still scanned', () => {
 });
 
 test('a wrapper command still exposes the push', () => {
-  assert.strictEqual(decision(run('sudo git push')), 'ask');
-  assert.strictEqual(decision(run('env GIT_SSH_COMMAND=ssh git push')), 'ask');
+  for (const cmd of ['sudo git push', 'env GIT_SSH_COMMAND=ssh git push', 'timeout 60 git push', 'nice -n 10 git push']) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+});
+
+test('a push after a shell keyword or an assignment is still a command', () => {
+  for (const cmd of [
+    'if true; then git push; fi',
+    'if git diff --quiet; then echo clean; else git push; fi',
+    'for b in a b; do git push origin $b; done',
+    'while read -r b; do git push origin "$b"; done < list',
+    'until git push; do sleep 1; done',
+    'if ! git push; then echo failed; fi',
+    '$out = git push origin main 2>&1',
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert(silent(run('echo if then do git push')));
+});
+
+test('a push after a quoted value is still a command', () => {
+  for (const cmd of [
+    'X="$(date)"; git push',
+    'X="a; b" && git push',
+    `X="$(cut -d'"' -f2 f)"; git push`,
+    `echo "$(echo "a" | tr -d '"')"; git push`,
+    `git commit -m "$(cat <<'EOF'\nfix: an odd " and a :( in the body\nEOF\n)" && git push`,
+    `echo $'it\\'s'; git push`,
+    'echo \\"; git push',
+    'echo ${#X}; git push',
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert.strictEqual(decision(run('git -c user.name="A B" push')), 'deny');
+});
+
+test('a push inside a quoted substitution runs, so it is a command', () => {
+  for (const cmd of [
+    'echo "$(git push)"',
+    'echo "a $(echo "b $(git push)") c"',
+    'git commit -m "$(git push)"',
+    'echo --m="$(git push)"',
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert(silent(run(`echo '$(git push)'`)), 'single quotes keep it as text');
+  assert(silent(run('echo "\\$(git push)"')), 'a backslash keeps it as text');
+  assert(silent(run('echo "$(git push"')), 'never closed, so it never runs');
+});
+
+test('text full of substitutions that never close gets an answer in time', () => {
+  for (const open of ['"$(', '$(', 'echo "$(a b ']) {
+    const r = spawnSync('node', [HOOK], {
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: `echo "${open.repeat(4000)}` } }),
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    assert.strictEqual(r.status, 0, `no answer within 10 seconds for ${open}`);
+  }
+});
+
+test('quoted text in a value, a message or a heredoc stays prose', () => {
+  for (const cmd of [
+    'X="a; git push origin main"; echo hi',
+    `git commit -m "$(cat <<'EOF'\nfix: say "a; git push" less, don't panic :(\ngit push\nEOF\n)"`,
+    `bash -c 'echo '\\''a; git push'\\'''`,
+  ]) {
+    assert(silent(run(cmd)), cmd);
+  }
 });
 
 test('fail open on broken input', () => {

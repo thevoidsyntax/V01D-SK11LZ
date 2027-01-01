@@ -2,9 +2,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { spawnSync } = require('child_process');
+const os = require('os');
 const path = require('path');
 
 const HOOK = path.join(__dirname, '..', 'destructive-guard.js');
+const { findCommits } = require(HOOK);
 
 function run(command, tool_name = 'Bash') {
   const r = spawnSync('node', [HOOK], {
@@ -198,6 +200,70 @@ test('a destructive command on a heredoc line, or fed to a shell by one, asks th
     assert.strictEqual(decision(run(cmd)), 'ask', cmd);
   }
   assert(silent(run("cat << 'EOF' > notes.md\nrm -rf build\nEOF")));
+});
+
+test('a destructive command after a keyword or a quoted value, or in a substitution, asks the user', () => {
+  for (const cmd of [
+    'for d in a b; do rm -rf $d; done',
+    'if [ -d build ]; then rm -rf build; fi',
+    'timeout 60 rm -rf build',
+    'X="$(date)"; rm -rf build',
+    'echo "$(rm -rf build)"',
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert(silent(run('X="a; rm -rf build"; echo hi')), 'the value is prose');
+});
+
+test('findCommits resolves the directory of a commit however it is written', () => {
+  const cwd = path.resolve('/work');
+  const home = path.join(os.homedir(), 'repo');
+  for (const [cmd, want] of [
+    ['git commit -m x', cwd],
+    ['cd a && git commit -m x', path.join(cwd, 'a')],
+    ['cd ~/repo && git add . && git commit -m x', home],
+    ['cd "$HOME/repo"; git commit -m x', home],
+    ['cd "$HOME"/repo && git commit -m x', home],
+    ['cd ${HOME}/repo && git commit -m x', home],
+    ['cd ~/repo\ngit commit -m x', home],
+    ['git -C ~/repo commit -m x', home],
+    ['Set-Location $env:USERPROFILE\\repo; git commit -m x', home],
+    ['Set-Location -LiteralPath "%USERPROFILE%\\repo"; git commit -m x', home],
+    ['cd a && cd b && git commit -m x', path.join(cwd, 'a', 'b')],
+    ['cd a && git -C b commit -m x', path.join(cwd, 'a', 'b')],
+    ['(cd a && npm test); git commit -m x', cwd],
+    ['pushd a; npm test; popd; git commit -m x', cwd],
+    ['if true; then cd a; git commit -m x; fi', path.join(cwd, 'a')],
+    ['bash -c "cd a && git commit -m x"', path.join(cwd, 'a')],
+    ['OUT="$(cd a && git commit -m x 2>&1)"', path.join(cwd, 'a')],
+    ['S=~/repo; cd "$S/b" && git commit -m x', path.join(home, 'b')],
+    ['cd "$R" && git commit -m x', null],
+    ['cd "$R" && cd b && git commit -m x', null],
+    ['cd "$R" && git -C ~/repo commit -m x', home],
+    ['cd "$(mktemp -d)" && git commit -m x', null],
+  ]) {
+    const found = findCommits(cmd, cwd);
+    assert.strictEqual(found.length, 1, cmd);
+    assert.strictEqual(found[0].dir, want, cmd);
+  }
+  if (process.platform === 'win32') {
+    assert.strictEqual(findCommits('cd /c/repo && git commit -m x', cwd)[0].dir.toLowerCase(), 'c:\\repo');
+  }
+  for (const cmd of ['echo "git commit"', 'git commit-tree x', 'git log --grep commit', "cat <<'EOF'\ngit commit\nEOF"]) {
+    assert.deepStrictEqual(findCommits(cmd, cwd), [], cmd);
+  }
+});
+
+test('findCommits lists what the command stages before the commit', () => {
+  const cwd = path.resolve('/work');
+  const staged = (cmd) => findCommits(cmd, cwd).map((c) => [c.adds.map((a) => [path.relative(cwd, a.dir), ...a.args]), c.all]);
+  assert.deepStrictEqual(staged('git add a.js "b c.js" 2>/dev/null && git commit -m x'), [[[['', 'a.js', 'b c.js']], false]]);
+  assert.deepStrictEqual(staged('cd s && git add . >> log 2>&1; cd ..; git commit -m x'), [[[['s', '.']], false]]);
+  assert.deepStrictEqual(staged('git commit -am x'), [[[], true]]);
+  assert.deepStrictEqual(staged('git commit --all -m x'), [[[], true]]);
+  assert.deepStrictEqual(staged('git commit --amend -m a'), [[[], false]]);
+  assert.deepStrictEqual(staged('git commit -m x -- a.js'), [[[['', '--', 'a.js']], false]]);
+  assert.deepStrictEqual(staged('git commit -m x; git add b'), [[[], false]]);
 });
 
 test('other commands are not touched', () => {

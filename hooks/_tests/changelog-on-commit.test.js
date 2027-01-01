@@ -116,6 +116,14 @@ test('a feat commit via a PowerShell here-string -m @\'...\'@ is denied without 
   assert.ok(denied(run(dir, cmd)));
 });
 
+test('a commit is checked however its directory is written', () => {
+  const dir = fixture({ staged: ['src/app.js'] });
+  const posix = dir.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (m, d) => `/${d.toLowerCase()}`);
+  for (const cmd of [`cd ${posix} && git commit -m "feat: x"`, `cd ${posix}\ngit commit -m "feat: x"`, `git -C ${posix} commit -m "feat: x"`]) {
+    assert.ok(denied(run(tmp, cmd)), cmd);
+  }
+});
+
 test('other commands are ignored', () => {
   const dir = fixture({ staged: ['src/app.js'] });
   assert.ok(allowed(run(dir, 'git status')));
