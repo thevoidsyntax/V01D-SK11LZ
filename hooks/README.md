@@ -9,7 +9,7 @@ Hook Claude Code untuk user-level (`~/.claude/hooks/`). Repo ini menyimpan sumbe
 | `changelog-on-commit.js` | `PreToolUse` (Bash\|PowerShell) | Menolak commit `feat`/`fix`/breaking tanpa `CHANGELOG.md`, dan commit yang menyentuh Dockerfile, compose, atau `migrations/` |
 | `pre-commit-check-on-commit.js` | `PreToolUse` (Bash\|PowerShell) | Sebelum `git commit` di repo yang punya `pre-commit-check/SKILL.md`, menjalankan blok bash skill itu dari root repo dan menolak commit kalau ada output selain baris `warning:`. Fail-open (tanpa bash, timeout 30 detik, atau SKILL.md tanpa blok). Lepas dengan `PRECOMMIT_CHECK=off` di perintah commit atau di env |
 | `destructive-guard.js` | `PreToolUse` (Bash\|PowerShell) | Minta konfirmasi untuk `git reset --hard`, `git clean -f`, `git branch -D`, `git checkout --`/`git restore` yang membuang perubahan worktree, `gh repo delete`, `rm -rf`, dan setara PowerShell-nya (`Remove-Item`/`ri`/`rd`/... `-Recurse -Force`); menolak kalau dibungkus opsi global git (`-C`, `-c`, ...) yang bisa diam-diam mengganti target |
-| `gitleaks-guard.js` | `PreToolUse` (Bash\|PowerShell) | Menjalankan `gitleaks protect --staged` sebelum `git commit`; menolak commit kalau ketemu secret, fail-open kalau gitleaks tidak terpasang atau errornya bukan temuan leak |
+| `gitleaks-guard.js` | `PreToolUse` (Bash\|PowerShell) | Menjalankan `gitleaks protect --staged` dari root repo sebelum `git commit` dan menolak commit kalau ketemu secret. Hook jalan sebelum perintahnya, jadi `git add` atau `commit -a` di perintah yang sama diulang dulu pada salinan indeks di folder sementara, lalu salinan itu yang dipindai; repo tidak berubah. Commit yang foldernya hanya ditulis lewat variabel (`cd "$REPO"`) ditolak dengan permintaan menulis path-nya. Fail-open kalau gitleaks tidak terpasang atau errornya bukan temuan leak |
 | `claude-resume-on-sessionstart.js` | `SessionStart` (matcher `compact`) | Setelah context di-compact, kasih tahu sesi baru file resume mana yang harus diupdate: `specs/RESUME.md` kalau proyek pakai konvensi pipeline `/agents`, kalau tidak `RESUME.md` di root proyek |
 | `sven-gatekeeper.js` | `PreToolUse` (Bash\|PowerShell\|Write\|Edit\|MultiEdit\|AskUserQuestion) | Menolak aksi tak-terpulihkan yang belum ditangani hook lain (`npm publish`, `docker compose down -v`, `prisma migrate reset`, force push, `vercel --prod`, `railway up`, DROP/TRUNCATE), bertanya sebelum edit file kritis (`.env*`, Dockerfile, compose, schema, migrations, auth/middleware, `CLAUDE.md`, `AGENTS.md`, `settings.json`), dan membingkai `AskUserQuestion` sebagai Sven. Tulisan lewat shell ke file kritis juga ditanya: `cp`, `mv`, `tee`, `>`, `Set-Content`, `sed -i`, dan kode sebaris (`python -c`, `node -e`, heredoc, `[IO.File]::WriteAllText`). Yang tidak terlihat: skrip yang dijalankan dari file, path yang dirangkai dari potongan atau variabel, dan target relatif pada `cp`, `mv`, atau `>`. Mode `SVEN_ASK_MODE`: `telegram` (bawaan) mengirim pertanyaan tunggal, satu pilihan, 2-4 opsi ke Telegram sebagai tombol lewat `sven-ask.js` lalu menunggu tap (default 120 detik, `SVEN_ASK_WAIT=0` mematikan): tap atau balasan teks menolak panggilan dengan jawabannya sebagai alasan (alasannya menyebut pertanyaan, header, dan semua opsi), supaya model lanjut dari jawaban itu. Mode `chat` menampilkan pertanyaannya di chat lebih dulu tanpa menolak panggilan, lalu watchdog (`sven-ask-watchdog.js`) menaikkan ke Telegram bila chat tidak dijawab dalam `SVEN_ASK_WAIT` detik. Tanpa jawaban, bot tak aktif, atau pertanyaan tak memenuhi syarat, pertanyaan tampil di terminal seperti biasa. Pemblokiran dilepas per aksi lewat token `.sven-approved.json` (SHA-256 sesi + tool + target + isi, 5 menit, sekali pakai) |
 | `sven-ask-watchdog.js` | dipanggil gatekeeper di mode `chat` (bukan event hook) | Menunggu `SVEN_ASK_WAIT` milidetik, lalu mengirim pertanyaan ke Telegram sebagai tombol lewat `sven-ask.js` bila chat belum menjawab, dan menulis jawabannya ke berkas record. Dijalankan terpisah (detached) dari gatekeeper, jadi tidak menahan sesi |
@@ -23,7 +23,7 @@ Saklar: `SVEN_ADVISOR=off` mematikan gatekeeper, `SVEN_GATEKEEPER=dryrun` hanya 
 
 ## Pasang manual
 
-Salin ke `~/.claude/hooks/`, lalu daftarkan di `~/.claude/settings.json`:
+Salin semua `*.js` sekaligus ke `~/.claude/hooks/`, lalu daftarkan di `~/.claude/settings.json`. Jangan hanya sebagian: lima hook memuat `destructive-guard.js` atau `ask-on-git-push.js`, dan penjaga yang gagal memuatnya menahan setiap perintah.
 
 ```json
 {
@@ -72,12 +72,18 @@ Akibatnya, `sven-gatekeeper.js` yang rusak menahan semua `Bash`, `PowerShell`, `
 
 ## Batas yang diketahui
 
-`ask-on-git-push.js` membaca perintah untuk tiga penjaga. Yang tidak terlihat olehnya:
+`ask-on-git-push.js` membaca perintah untuk enam hook. Yang tidak terlihat olehnya:
 
 - perintah di dalam backtick bash, dan `$( )` di isi heredoc atau di here-string;
 - kode yang dialirkan ke shell, seperti `cat <<EOF | bash`;
 - perintah yang disambung ke baris berikutnya dengan `\` atau backtick, dan apa pun sesudah string PowerShell yang berakhir `\` (`"C:\dir\"`);
 - program yang namanya ditulis di dalam kutip (`& "C:/Program Files/Git/cmd/git.exe" push`), `Start-Process`, dan perintah sesudah opsi pembungkus yang nilainya kata (`sudo -u nama git push`).
+
+Untuk commit, `gitleaks-guard.js` juga tidak melihat:
+
+- file yang ditulis oleh perintah yang sama sebelum `git add`-nya, karena yang dipindai adalah isinya saat itu (paling banyak 116 dari 734 commit lama);
+- commit di folder atau repo yang baru dibuat oleh perintah yang sama, dan commit sesudah `cd` yang gagal;
+- path di `git commit <path>` tanpa `--`.
 
 ## Tes
 

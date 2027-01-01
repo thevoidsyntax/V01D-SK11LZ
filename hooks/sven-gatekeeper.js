@@ -24,7 +24,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
-const { scanCode } = require('./destructive-guard.js');
+const { scanCode, expandHome, CHANGE_DIR } = require('./destructive-guard.js');
 const { scanTokens, nestedCode } = require('./ask-on-git-push.js');
 
 const HOOKS_DIR = process.env.SVEN_HOOKS_DIR || path.join(os.homedir(), '.claude', 'hooks');
@@ -189,12 +189,6 @@ function irreversibleReasons(command) {
 const WRITE_COMMANDS = new Set(['cp', 'mv', 'tee', 'install', 'rsync', 'scp']);
 const WRITE_COMMANDS_ALL_TARGETS = new Set(['tee', 'set-content', 'out-file', 'add-content', 'copy-item', 'move-item']);
 
-// ~, $HOME and %USERPROFILE% are the same home directory, written three ways.
-function expandHome(p) {
-  const home = os.homedir();
-  return String(p).replace(/\$\{HOME\}|\$HOME|%USERPROFILE%/gi, home).replace(/^~(?=$|[\\/])/, home);
-}
-
 // The paths with quotes that a '>' writes to. The text outside quotes does not hold them whole.
 function quotedRedirectTargets(code, depth = 0) {
   if (depth > 3) return [];
@@ -235,7 +229,6 @@ const CODE_WRITES = new RegExp([
 ].map((re) => re.source).join('|'), 'i');
 const PATH_ONLY = /^(?:[a-z]:[\\/][^:*?<>|]*|[^\s:*?<>|=;,{}]*)(?:\.[a-z][a-z0-9]*|dockerfile)$/i;
 const IN_PLACE = /^(?:-[a-zE]*i|--in-place)/;
-const CHANGE_DIR = new Set(['cd', 'chdir', 'pushd', 'sl', 'set-location', 'push-location']);
 
 // The files that code in the command, or an in-place sed or perl, may write to. These edit a
 // file the way Edit does, so a relative path is resolved the same way: against the last cd in
@@ -267,9 +260,6 @@ function criticalShellPathReason(raw) {
   let p = expandHome(String(raw).trim().replace(/^["']|["']$/g, ''));
   if (!p) return null;
   p = p.replace(/\\/g, '/').toLowerCase();
-  // The Git Bash spelling of a Windows path: /c/Users/name/file
-  const drive = /^\/([a-z])\/(.*)$/.exec(p);
-  if (drive) p = `${drive[1]}:/${drive[2]}`;
 
   const parts = p.split('/').filter(Boolean);
   const base = parts[parts.length - 1] || '';

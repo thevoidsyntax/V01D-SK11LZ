@@ -13,6 +13,9 @@
 // still slipping past a literal glob; those are denied with a way to rerun as a plain command.
 'use strict';
 
+const os = require('os');
+const path = require('path');
+
 const { scanTokens, nestedCode, commandIndexes, commandName } = require('./ask-on-git-push.js');
 
 // Every top-level command invocation in the token list: { name, args }.
@@ -47,6 +50,90 @@ function gitSubcommand(args) {
     return { sub: a.toLowerCase(), rest: args.slice(i + 1), hasGlobalOpts };
   }
   return { sub: null, rest: [], hasGlobalOpts };
+}
+
+const CHANGE_DIR = new Set(['cd', 'chdir', 'pushd', 'sl', 'set-location', 'push-location']);
+const DIR_BACK = new Set(['popd', 'pop-location']);
+
+// ~, $HOME, %USERPROFILE% and $env:USERPROFILE are the same home directory, written four ways. On
+// Windows, Git Bash also writes C:/x as /c/x.
+function expandHome(p) {
+  const home = os.homedir();
+  const full = String(p).replace(/\$\{HOME\}|\$HOME|%USERPROFILE%|\$env:USERPROFILE/gi, home).replace(/^~(?=$|[\\/])/, home);
+  return process.platform === 'win32' ? full.replace(/^\/([a-z])(?=\/|$)/i, '$1:') : full;
+}
+
+// Every `git commit` in the command: the directory it runs in, the `git add`s that run before it,
+// and whether it stages tracked files itself (-a). `dir` is null when the text does not say where
+// that is, as in `cd "$REPO"`; a variable that the same command sets to plain text is followed.
+// Known limit: every `cd` is taken to succeed, also both sides of `cd a || cd b`.
+function findCommits(command, cwd) {
+  const commits = [];
+  const adds = [];
+  const vars = new Map();
+  const at = (dir, p) => {
+    const to = expandHome(p.replace(/\$(?:(\w+)|\{(\w+)\})/g, (all, a, b) => vars.get(a ?? b) ?? all));
+    if (/[$`%]/.test(to)) return null;
+    return path.isAbsolute(to) ? path.resolve(to) : dir && path.resolve(dir, to);
+  };
+
+  const walk = (code, from, depth) => {
+    if (depth > 3) return;
+    const groups = [];   // where to go back to after a ( )
+    const stack = [];    // and after a pushd
+    let dir = from;
+    let words = [];
+
+    const runCommand = () => {
+      for (const inner of nestedCode(words)) walk(inner, dir, depth + 1);
+      const [start = words.length] = commandIndexes(words);
+      for (const { t } of words.slice(0, start)) {
+        const set = /^(\w+)=([^]*)$/.exec(t);
+        if (set) vars.set(set[1], set[2]);
+      }
+      if (start === words.length) return;
+
+      // The arguments, without redirections: `git add . 2>/dev/null` adds "." and nothing else.
+      const args = [];
+      for (let i = start + 1; i < words.length; i++) {
+        if (!words[i].sep) { args.push(words[i].t); continue; }
+        if (/^\d$/.test(args[args.length - 1] ?? '')) args.pop();
+        while (words[i + 1]?.sep) i++;
+        i++;
+      }
+
+      const name = commandName(words[start].t);
+      if (CHANGE_DIR.has(name)) {
+        const to = args.find((a) => !a.startsWith('-'));
+        if (name.startsWith('push')) stack.push(dir);
+        if (to) dir = at(dir, to);
+      } else if (DIR_BACK.has(name)) {
+        if (stack.length) dir = stack.pop();
+      } else if (name === 'git') {
+        const { sub, rest } = gitSubcommand(args);
+        const where = args.slice(0, args.length - rest.length)
+          .reduce((d, a, i) => (a === '-C' ? at(d, args[i + 1] ?? '') : d), dir);
+        if (sub === 'add' || sub === 'stage') adds.push({ dir: where, args: rest });
+        if (sub === 'commit') {
+          const paths = rest.includes('--') ? [{ dir: where, args: rest.slice(rest.indexOf('--')) }] : [];
+          const { chars, long } = flagSet(rest);
+          commits.push({ dir: where, adds: [...adds, ...paths], all: chars.has('a') || long.has('--all') });
+        }
+      }
+    };
+
+    for (const tok of [...scanTokens(code), { t: '\n', sep: true }]) {
+      if (!tok.sep || tok.t === '>' || tok.t === '<') { words.push(tok); continue; }
+      if (tok.t === '{') words.push({ t: '{' });   // as in `git add x {a,b}.js`: only the shell knows the rest
+      runCommand();
+      words = [];
+      if (tok.t === '(') groups.push(dir);
+      if (tok.t === ')' && groups.length) dir = groups.pop();
+    }
+  };
+
+  walk(command, cwd || process.cwd(), 0);
+  return commits;
 }
 
 // Flags of a command, split into short-option characters and recognized long options.
@@ -167,4 +254,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanCode, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveRecurse, isCmdRecurse, isFindDelete };
+module.exports = { scanCode, findCommits, expandHome, CHANGE_DIR, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveRecurse, isCmdRecurse, isFindDelete };

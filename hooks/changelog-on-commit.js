@@ -3,13 +3,9 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-
-const arg = String.raw`(?:"[^"]*"|'[^']*'|\S+)`;
-const globalOpt = String.raw`(?:\s+(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)${arg}|\s+--?[\w-]+(?:=${arg})?)`;
-const commitRe = new RegExp(String.raw`(?:^|[\s;&|(])git(?:\.exe)?${globalOpt}*\s+commit\b`, 'i');
+const { findCommits } = require('./destructive-guard.js');
 
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-const unquote = (s) => s.replace(/^["']|["']$/g, '');
 
 // Conventional Commit subject from -m "...", a bash `-m "$(cat <<'EOF' ... EOF )"`,
 // a PowerShell `-m @'...'@` / `-m @"..."@` here-string, or a -F - heredoc.
@@ -31,10 +27,9 @@ function commitSubject(cmd) {
   return m ? m[2].trim() : '';
 }
 
-function changedFiles(dir, cmd) {
+function changedFiles({ dir, adds, all }) {
   const staged = git(dir, 'diff', '--cached', '--name-only').split('\n').filter(Boolean);
-  const addsInSameCommand = /\bgit\b[^;&|]*\sadd\b/.test(cmd) || /\scommit\b[^;&|]*\s(-a\b|-am\b|--all\b)/.test(cmd);
-  if (!addsInSameCommand) return staged;
+  if (!adds.length && !all) return staged;
   // No trim(): it would eat the status column of the first line.
   const status = execFileSync('git', ['-C', dir, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
     .split('\n').filter(Boolean)
@@ -75,18 +70,13 @@ process.stdin.on('end', () => {
   let input;
   try { input = JSON.parse(raw); } catch { return; }
   const cmd = input.tool_input?.command ?? '';
-  if (!commitRe.test(cmd)) return;
-
-  // Repo dir: `git -C <dir>` wins, then a leading `cd <dir> &&`, then the session cwd.
-  const cIdx = cmd.match(new RegExp(String.raw`\bgit(?:\.exe)?\s+-C\s+(${arg})`));
-  const cdIdx = cmd.match(new RegExp(String.raw`(?:^|[;&|]\s*)(?:cd|Set-Location|pushd)\s+(${arg})\s*(?:&&|;)`, 'i'));
-  const base = input.cwd || process.cwd();
-  const dir = cIdx ? path.resolve(base, unquote(cIdx[1])) : path.resolve(base, cdIdx ? unquote(cdIdx[1]) : '.');
-  let top, files;
+  const [commit] = findCommits(cmd, input.cwd);
+  if (!commit?.dir) return;
+  let files;
   try {
-    top = git(dir, 'rev-parse', '--show-toplevel');
+    const top = git(commit.dir, 'rev-parse', '--show-toplevel');
     if (!fs.existsSync(path.join(top, 'CHANGELOG.md'))) return;
-    files = changedFiles(dir, cmd);
+    files = changedFiles(commit);
   } catch { return; }
   if (files.length === 0 || files.includes('CHANGELOG.md')) return;
   const subject = commitSubject(cmd);
