@@ -266,6 +266,72 @@ test('reading a hook file, and writing elsewhere, pass silently', () => {
   }
 });
 
+const shell = (command, { tool = 'Bash', cwd } = {}) => run({ session_id: 's1', tool_name: tool, cwd, tool_input: { command } });
+
+test('code in a command that writes to a guarded file asks', () => {
+  for (const [cmd, tool] of [
+    [`python -c "open('C:/Users/x/.claude/settings.json','w').write('x')"`],
+    [`python -c "open('C:/Users/x/.claude/hooks/x.js', mode='a').write('x')"`],
+    [`python -c "import os; os.remove('C:/Users/x/.claude/hooks/x.js')"`],
+    [`node -e "require('fs').writeFileSync(require('os').homedir()+'/.claude/hooks/x.js','x')"`],
+    [`node -e "fs.writeFileSync(\\"C:/Users/x/.claude/hooks/x.js\\",\\"x\\")"`],
+    [`node -e 'fs.copyFileSync("a.js", "/c/Users/x/.claude/hooks/x.js")'`],
+    ["python - <<'EOF'\np = '~/.codex/AGENTS.md'\nopen(p, 'w', encoding='utf-8').write('x')\nEOF"],
+    ["uv run python - <<'EOF'\nfrom pathlib import Path\nPath('CLAUDE.md').write_text('x')\nEOF"],
+    ["cat > fix.py <<'EOF'\nopen('src/db/migrations/0001.sql', 'w').write('x')\nEOF\npython fix.py"],
+    ["@'\nopen('infra/Dockerfile','w').write('x')\n'@ | python -", 'PowerShell'],
+    ["[IO.File]::WriteAllText(\"$HOME\\.claude\\hooks\\x.js\", 'x')", 'PowerShell'],
+    ["[IO.File]::Copy('a.js', 'C:\\Users\\x\\.claude\\hooks\\x.js', $true)", 'PowerShell'],
+    [`sed -i 's/a/b/' ~/.claude/hooks/x.js`],
+    [`sed -i.bak -e 's/a/b/' README.md CLAUDE.md`],
+    [`perl -pi -e 's/a/b/' .env`],
+  ]) {
+    const r = shell(cmd, { tool });
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /^This command writes from inline code and names \S+, and it /, cmd);
+  }
+});
+
+test('code resolves a relative path against cd or the session directory, as Write does', () => {
+  const skills = 'C:\\Users\\x\\.claude\\skills';
+  const code = "python - <<'EOF'\np='hooks/x.js'\nopen(p,'w').write('x')\nEOF";
+  for (const [cmd, cwd] of [
+    [code, skills],
+    [`cd ~/.claude/skills && ${code}`, '/repo'],
+    [`cd ~/.claude; cd skills; ${code}`, '/repo'],
+    ["sed -i 's/a/b/' hexa/SKILL.md", skills],
+  ]) {
+    const r = shell(cmd, { cwd });
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /names \S+, and it is a skill file/, cmd);
+  }
+  for (const [cmd, cwd] of [
+    [code, '/repo'],
+    [`cd /repo && ${code}`, skills],
+    [`cd "$S" && ${code}`, skills],
+    [code.replace('hooks/x.js', '../specs/x.md'), skills],
+    [code.replace('hooks/x.js', '$S/x.js'), skills],
+    ['mv a.js b.js', skills],
+  ]) {
+    assert(silent(shell(cmd, { cwd })), cmd);
+  }
+});
+
+test('code that reads, writes elsewhere, or mentions a guarded file in prose passes silently', () => {
+  for (const cmd of [
+    `python -c "import json; json.load(open('C:/Users/x/.claude/settings.json', encoding='utf-8'))"`,
+    `node -e "JSON.parse(require('fs').readFileSync(process.env.USERPROFILE + '/.claude/settings.json'))"`,
+    `python -c "open('/tmp/out.txt','w').write('x')"`,
+    "python - <<'EOF'\nold = 'see `CLAUDE.md` and infra/Dockerfile'\nopen('CHANGELOG.md','w').write(old)\nEOF",
+    `node -e "fetch('/api/v1/auth/login').then((r) => fs.writeFileSync('out.json', r))"`,
+    "sed -n 1,5p ~/.claude/hooks/x.js",
+    "sed 's/a/b/' CLAUDE.md",
+    "sed -i 's#a#infra/Dockerfile#' README.md",
+  ]) {
+    assert(silent(run(bash(cmd))), cmd);
+  }
+});
+
 test('more irreversible deploys, unpublishes and database wipes are denied', () => {
   for (const cmd of [
     'flyctl deploy',
