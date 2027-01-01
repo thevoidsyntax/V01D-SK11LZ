@@ -13,28 +13,15 @@
 // still slipping past a literal glob; those are denied with a way to rerun as a plain command.
 'use strict';
 
-const { scanTokens, nestedCode, SEPARATORS, STRUCTURAL, WRAPPERS, isAssign } = require('./ask-on-git-push.js');
+const { scanTokens, nestedCode, commandIndexes, commandName } = require('./ask-on-git-push.js');
 
 // Every top-level command invocation in the token list: { name, args }.
 function findInvocations(toks) {
-  const out = [];
-  let expect = true;
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (t.sep) { if (SEPARATORS.has(t.t) || STRUCTURAL.has(t.t)) expect = true; continue; }
-    if (!expect) continue;
-    if (t.quoted) continue;
-    if (isAssign(t.t)) continue;
-    if (t.t.startsWith('-')) continue;
-    const name = t.t.toLowerCase().replace(/\.exe$/, '');
-    if (WRAPPERS.has(name)) continue;
-    expect = false;
+  return commandIndexes(toks).map((i) => {
     const args = [];
-    let j = i + 1;
-    while (j < toks.length && !toks[j].sep) { args.push(toks[j].t); j++; }
-    out.push({ name, args });
-  }
-  return out;
+    for (let j = i + 1; j < toks.length && !toks[j].sep; j++) args.push(toks[j].t);
+    return { name: commandName(toks[i].t), args };
+  });
 }
 
 // Every invocation in the text, including code handed to a nested shell or eval.

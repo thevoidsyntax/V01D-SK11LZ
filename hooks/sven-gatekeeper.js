@@ -159,7 +159,7 @@ function classifyCommand(inv, depth = 0) {
 function unquotedCode(code, depth = 0) {
   if (depth > 3) return '';
   const toks = scanTokens(code);
-  const own = toks.filter((t) => !t.quoted).map((t) => t.t).join(' ');
+  const own = toks.filter((t) => !t.quoted).map((t) => t.bare ?? t.t).join(' ');
   return [own, ...nestedCode(toks).map((c) => unquotedCode(c, depth + 1))].join('\n');
 }
 
@@ -195,11 +195,11 @@ function expandHome(p) {
   return String(p).replace(/\$\{HOME\}|\$HOME|%USERPROFILE%/gi, home).replace(/^~(?=$|[\\/])/, home);
 }
 
-// The quoted strings that a '>' writes to. They are left out of the text outside quotes.
+// The paths with quotes that a '>' writes to. The text outside quotes does not hold them whole.
 function quotedRedirectTargets(code, depth = 0) {
   if (depth > 3) return [];
   const toks = scanTokens(code);
-  const own = toks.filter((t, i) => t.quoted && toks[i - 1]?.sep && toks[i - 1].t === '>').map((t) => t.t);
+  const own = toks.filter((t, i) => t.raw && toks[i - 1]?.sep && toks[i - 1].t === '>').map((t) => t.t);
   return [...own, ...nestedCode(toks).flatMap((c) => quotedRedirectTargets(c, depth + 1))];
 }
 

@@ -70,6 +70,15 @@ Akibatnya, `sven-gatekeeper.js` yang rusak menahan semua `Bash`, `PowerShell`, `
 
 `skill-usage.py` **bukan hook**: laporan pemakaian skill dari transkrip (`python -I skill-usage.py [--days 30] [--all] [--out FILE]`). Menghitung panggilan tool `Skill` dan perintah `/x` yang diketik, di sesi utama dan subagen. Skill terpasang yang tidak pernah dipakai tampil paling atas; itu bahan keputusan memangkas skill. `--all` ikut menghitung nama yang bukan skill terpasang (perintah bawaan, skill yang sudah dihapus).
 
+## Batas yang diketahui
+
+`ask-on-git-push.js` membaca perintah untuk tiga penjaga. Yang tidak terlihat olehnya:
+
+- perintah di dalam backtick bash, dan `$( )` di isi heredoc atau di here-string;
+- kode yang dialirkan ke shell, seperti `cat <<EOF | bash`;
+- perintah yang disambung ke baris berikutnya dengan `\` atau backtick, dan apa pun sesudah string PowerShell yang berakhir `\` (`"C:\dir\"`);
+- program yang namanya ditulis di dalam kutip (`& "C:/Program Files/Git/cmd/git.exe" push`), `Start-Process`, dan perintah sesudah opsi pembungkus yang nilainya kata (`sudo -u nama git push`).
+
 ## Tes
 
 Dari root repo, di Git Bash atau PowerShell:

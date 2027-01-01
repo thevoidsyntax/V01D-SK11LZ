@@ -6,32 +6,98 @@
 //
 // The command text is scanned as shell code, not as prose: quoted strings, here-strings and
 // heredoc bodies are read as arguments, so a mention of "git -C ... push" inside a message, an
-// echo, or a commit body never trips the rule.
+// echo, or a commit body never trips the rule. A $( ) inside double quotes still runs, so its
+// content is code.
 'use strict';
 
 const SEPARATORS = new Set([';', '&', '|', '(', ')', '\n']);
 const REDIRECTIONS = new Set(['>', '<']);
 const STRUCTURAL = new Set(['{', '}']);
-// Wrappers that run another command; the next word is the real command.
-const WRAPPERS = new Set(['sudo', 'doas', 'nohup', 'time', 'nice', 'stdbuf', 'command', 'builtin', 'exec', 'xargs', 'env']);
+// Wrappers that run another command, and shell keywords; the next word is the real command.
+const WRAPPERS = new Set(['sudo', 'doas', 'nohup', 'time', 'timeout', 'nice', 'stdbuf', 'command', 'builtin', 'exec', 'xargs', 'env',
+  'if', 'then', 'else', 'elif', 'while', 'until', 'do', '!']);
 // Shells and eval-like commands whose quoted argument is code, not an argument.
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'ksh', 'dash', 'powershell', 'pwsh']);
 const EVALS = new Set(['eval']);
+// How deep code inside code is followed.
+const MAX_DEPTH = 3;
+
+// Set when a $( in the text being read turned out never to close. The shell refuses such a text, so
+// the rest is read without following any $( : each one would read on to the end again.
+let unclosed = false;
 
 function isWordChar(c) { return !/[\s;|&()<>{}]/.test(c); }
 
-// A quoted string that opens at `start`: its text without the quotes, and the index after it.
-// A backslash is dropped only before what it escapes, so "C:\dir\file" keeps its path.
-function readQuoted(code, start) {
+// A quoted string that opens at `start`: its text without the quotes, the index after it, and the
+// code of every $( ) in it, which the shell runs. A backslash is dropped only before what it
+// escapes, so "C:\dir\file" keeps its path.
+function readQuoted(code, start, depth = 0) {
   const quote = code[start];
+  let escapes = /[$`"\\\n]/;
+  if (quote === "'") escapes = code[start - 1] === '$' ? /[^]/ : null;   // $'it\'s'
+  const substitutions = [];
   let text = '';
   let i = start + 1;
   for (; i < code.length; i++) {
-    if (code[i] === quote) return { text, next: i + 1 };
-    if (code[i] === '\\' && quote !== "'" && /[$`"\\\n]/.test(code[i + 1] ?? '')) i++;
+    if (code[i] === quote) return { text, next: i + 1, substitutions };
+    if (quote === '"' && depth <= MAX_DEPTH && !unclosed && code.startsWith('$(', i)) {
+      const { end } = readTokens(code, i + 2, depth + 1);
+      if (end !== -1) {
+        substitutions.push(code.slice(i + 2, end));
+        text += code.slice(i, end + 1);
+        i = end;
+        continue;
+      }
+      unclosed = true;
+    }
+    if (code[i] === '\\' && escapes?.test(code[i + 1] ?? '')) i++;
     text += code[i];
   }
-  return { text, next: i };
+  return { text, next: i, substitutions };
+}
+
+// PowerShell here-string: @' or @" at the end of a line, closed by '@ or "@ at the start of one.
+const HERE_STRING = /@(['"])[ \t]*\r?\n([^]*?)\n\1@/y;
+// ${NAME}, ${#NAME} and the like. The braces belong to the word and group no commands.
+const BRACED_NAME = /\$\{[^{}'"\s]*\}/y;
+const matchAt = (re, code, i) => { re.lastIndex = i; return re.exec(code); };
+
+// One word, with bare text and quoted parts side by side, as in X="a b" or "$HOME"/x. When it has
+// quotes, `bare` is what stands outside them and `raw` is the source.
+function readArgument(code, start, depth) {
+  const substitutions = [];
+  let text = '';
+  let bare = '';
+  let hasQuotes = false;
+  let i = start;
+  while (i < code.length && isWordChar(code[i])) {
+    const c = code[i];
+    const here = c === '@' && matchAt(HERE_STRING, code, i);
+    if (here) {
+      text += here[2];
+      hasQuotes = true;
+      i += here[0].length;
+    } else if (c === "'" || c === '"') {
+      const quoted = readQuoted(code, i, depth);
+      text += quoted.text;
+      substitutions.push(...quoted.substitutions);
+      hasQuotes = true;
+      i = quoted.next;
+    } else if (c === '\\' && /['"]/.test(code[i + 1] ?? '')) {   // \" is a character, not a quote
+      text += code[i + 1];
+      i += 2;
+    } else {
+      const name = c === '$' && matchAt(BRACED_NAME, code, i);
+      const width = name ? name[0].length : c === '\\' && code[i + 1] === '\\' ? 2 : 1;
+      text += code.slice(i, i + width);
+      bare += code.slice(i, i + width);
+      i += width;
+    }
+  }
+  const token = { t: text, sep: false, quoted: hasQuotes && !bare };
+  if (hasQuotes) Object.assign(token, { bare, raw: code.slice(start, i) });
+  if (substitutions.length) token.substitutions = substitutions;
+  return { token, next: i };
 }
 
 // The word after << or <<<, as the shell reads it: blanks skipped, quotes and backslashes dropped.
@@ -70,14 +136,16 @@ function readBody(code, start, { delimiter, tabs }) {
   return null;
 }
 
-// Split shell code into tokens. Quoted strings become one token that keeps its text but is
-// marked quoted, so it can be read as an argument and never as a command word.
-function scanTokens(code) {
+// Split shell code into tokens. A quoted string becomes one token that keeps its text but is
+// marked quoted, so it can be read as an argument and never as a command word. At depth 0 the
+// text is read to its end; deeper, it is the content of a $( ) and `end` is the index of the `)`
+// that closes it, or -1 when nothing does.
+function readTokens(code, start = 0, depth = 0) {
   const toks = [];
   const heredocs = [];   // opened on this line; their bodies start on the next one
   const n = code.length;
-  let i = 0;
-  const push = (t, extra = {}) => toks.push({ t, sep: false, quoted: false, ...extra });
+  let open = 0;
+  let i = start;
 
   while (i < n) {
     const c = code[i];
@@ -97,17 +165,6 @@ function scanTokens(code) {
     }
     if (c === '#') { while (i < n && code[i] !== '\n') i++; continue; }
 
-    // PowerShell here-string: @' ... '@ or @" ... "@
-    if (c === '@' && (code[i + 1] === "'" || code[i + 1] === '"')) {
-      const q = code[i + 1];
-      const close = q + '@';
-      const end = code.indexOf(close, i + 2);
-      const stop = end === -1 ? n : end + 2;
-      push(code.slice(i + 2, end === -1 ? n : end), { quoted: true });
-      i = stop;
-      continue;
-    }
-
     // Heredoc (<<WORD, <<-WORD) or here-string (<<<word). The shell takes the operator and its
     // word out of the command, so neither becomes a token, and the rest of the line is still
     // code. What they feed is input: it is kept on the token before them, for nestedCode.
@@ -123,28 +180,57 @@ function scanTokens(code) {
     }
 
     if (SEPARATORS.has(c) || REDIRECTIONS.has(c) || STRUCTURAL.has(c)) {
+      if (c === '(') open++;
+      if (c === ')' && --open < 0 && depth) return { toks, end: i };
       toks.push({ t: c, sep: true, quoted: false });
       i++;
       continue;
     }
 
-    if (c === "'" || c === '"' || c === '`') {
+    if (c === '`') {
       const { text, next } = readQuoted(code, i);
-      push(text, { quoted: true, raw: code.slice(i, next) });
+      toks.push({ t: text, sep: false, quoted: true, raw: code.slice(i, next) });
       i = next;
       continue;
     }
 
-    let j = i;
-    while (j < n && isWordChar(code[j])) j++;
-    if (j === i) { i++; continue; }
-    push(code.slice(i, j));
-    i = j;
+    const { token, next } = readArgument(code, i, depth);
+    if (next === i) { i++; continue; }
+    toks.push(token);
+    i = next;
   }
-  return toks;
+  return { toks, end: -1 };
+}
+
+function scanTokens(code) {
+  unclosed = false;
+  return readTokens(code).toks;
 }
 
 const isAssign = (t) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(t);
+const commandName = (t) => t.toLowerCase().replace(/\.exe$/, '');
+
+// The index of every command word: the first word after a separator that is not an assignment,
+// a wrapper or keyword, or an option or number of a wrapper (`timeout 60`).
+function commandIndexes(toks) {
+  const found = [];
+  let expect = true;
+  let wrapped = false;
+  for (let i = 0; i < toks.length; i++) {
+    const { t, sep, quoted } = toks[i];
+    if (sep) {
+      if (SEPARATORS.has(t) || STRUCTURAL.has(t)) { expect = true; wrapped = false; }
+      continue;
+    }
+    if (!expect || quoted || isAssign(t) || t.startsWith('-')) continue;
+    if (wrapped && /^\d+(?:\.\d+)?[smhd]?$/.test(t)) continue;
+    if (/^(?:\[[\w.]+\])?\$[\w:.]+$/.test(t) && /^\+?=$/.test(toks[i + 1]?.t ?? '')) { i++; continue; }   // PowerShell: $out = git ...
+    if (WRAPPERS.has(commandName(t))) { wrapped = true; continue; }
+    expect = false;
+    found.push(i);
+  }
+  return found;
+}
 
 // Read the options of a git command and return its subcommand.
 function parseGit(toks, idx) {
@@ -167,25 +253,9 @@ function parseGit(toks, idx) {
 
 // Every git invocation in the token list, with its subcommand.
 function findGitCommands(toks) {
-  const found = [];
-  let expect = true;
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (t.sep) {
-      if (SEPARATORS.has(t.t) || STRUCTURAL.has(t.t)) expect = true;
-      continue;
-    }
-    if (!expect) continue;
-    if (t.quoted) continue;
-    if (isAssign(t.t)) continue;                  // env assignment: the command still follows
-    if (t.t.startsWith('-')) continue;             // option of a wrapper command
-
-    const name = t.t.toLowerCase().replace(/\.exe$/, '');
-    if (WRAPPERS.has(name)) continue;
-    expect = false;
-    if (name === 'git') found.push({ index: i, ...(parseGit(toks, i) ?? { sub: null, hasOptions: false }) });
-  }
-  return found;
+  return commandIndexes(toks)
+    .filter((i) => commandName(toks[i].t) === 'git')
+    .map((index) => ({ index, ...(parseGit(toks, index) ?? { sub: null, hasOptions: false }) }));
 }
 
 // cmd /c|/k takes the rest of the line as code, quoted or not; cmd strips one pair of outer
@@ -205,13 +275,14 @@ function cmdCode(toks, i) {
 }
 
 // Code passed to a shell or eval: "bash -c ...", "eval ...", "powershell -Command ...", "cmd /c ...",
-// and a heredoc or here-string on the command line of a shell.
+// a heredoc or here-string on the command line of a shell, and every $( ) inside double quotes.
 function nestedCode(toks) {
   const out = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (t.sep) continue;
-    const name = t.t.toLowerCase().replace(/\.exe$/, '');
+    if (t.substitutions) out.push(...t.substitutions);
+    const name = commandName(t.t);
     if (EVALS.has(name)) {
       const next = toks[i + 1];
       if (next?.quoted) out.push(next.t);
@@ -242,7 +313,7 @@ function nestedCode(toks) {
 
 // Every git command in the text, including inside `bash -c "..."`.
 function scanCode(code, depth = 0) {
-  if (depth > 3) return [];
+  if (depth > MAX_DEPTH) return [];
   const toks = scanTokens(code);
   const out = findGitCommands(toks);
   for (const inner of nestedCode(toks)) out.push(...scanCode(inner, depth + 1));
@@ -284,4 +355,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanTokens, findGitCommands, findPushes, scanCode, nestedCode, SEPARATORS, STRUCTURAL, WRAPPERS, isAssign };
+module.exports = { scanTokens, findGitCommands, findPushes, scanCode, nestedCode, commandIndexes, commandName };

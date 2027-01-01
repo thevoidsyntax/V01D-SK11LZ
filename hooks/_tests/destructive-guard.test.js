@@ -200,6 +200,19 @@ test('a destructive command on a heredoc line, or fed to a shell by one, asks th
   assert(silent(run("cat << 'EOF' > notes.md\nrm -rf build\nEOF")));
 });
 
+test('a destructive command after a keyword or a quoted value, or in a substitution, asks the user', () => {
+  for (const cmd of [
+    'for d in a b; do rm -rf $d; done',
+    'if [ -d build ]; then rm -rf build; fi',
+    'timeout 60 rm -rf build',
+    'X="$(date)"; rm -rf build',
+    'echo "$(rm -rf build)"',
+  ]) {
+    assert.strictEqual(decision(run(cmd)), 'ask', cmd);
+  }
+  assert(silent(run('X="a; rm -rf build"; echo hi')), 'the value is prose');
+});
+
 test('other commands are not touched', () => {
   assert(silent(run('git status')));
   assert(silent(run('git push')));

@@ -377,6 +377,27 @@ test('a quoted write target asks like an unquoted one', () => {
   }
 });
 
+test('a write is seen after a keyword or a quoted value, in a substitution, and with quotes inside the path', () => {
+  for (const cmd of [
+    'for f in a b; do cp $f ~/.claude/hooks/x.js; done',
+    'X="$(date)"; cp a.js ~/.claude/hooks/x.js',
+    'echo "$(cp a.js ~/.claude/hooks/x.js)"',
+    'cp a.js "$HOME"/.claude/hooks/x.js',
+    'echo x > ~/.claude/"settings.json"',
+  ]) {
+    const r = run(bash(cmd));
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /^This command writes to \S+, and it /, cmd);
+  }
+  assert.strictEqual(decision(run(bash('if true; then npm publish; fi'))), 'deny');
+  for (const cmd of [
+    'MSG="a > CLAUDE.md"; echo "$MSG"',
+    'Q="DROP TABLE users"; echo "$Q"',
+  ]) {
+    assert(silent(run(bash(cmd))), cmd);
+  }
+});
+
 test('more irreversible deploys, unpublishes and database wipes are denied', () => {
   for (const cmd of [
     'flyctl deploy',
