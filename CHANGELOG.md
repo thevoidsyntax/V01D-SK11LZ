@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.2] - 2027-01-01
+
+The guards see commands that they used to miss, a commit is scanned for secrets with the content it will hold, and a pre-commit check that does not finish denies the commit.
+
 ### Changed
 - **Master Rules 10.6: the global rules shrink from 19.9 KB to 5.0 KB, and Codex works as a single agent (`global-CLAUDE.md`, `README.md`).** 10.5 rewrote `~/.codex/AGENTS.md` on 2026-12-30 to cut Codex token use: Codex no longer delegates to personas on its own, reads only the files a task names, and ends a turn with `Status:`, `Files:` and `Next:`. 10.6, the same day, puts back three rules that the cut had lost: DDD/Clean Architecture at both scales (`/athena` cites §3 for it), commit only after the owner agrees, and no hardcoded secrets. It also settles the case of exactly three steps, which fell under both "act directly" and "plan first", and drops a claim that `codex-hooks.js` had been patched, which it had not. When the owner asks for `/agents` in Codex, workers now start with `fork_turns="none"` and a brief, because the default copies the parent's whole context into each of them.
 
@@ -19,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A guarded file written from inline code asks, as `cp` and `>` already did (`hooks/sven-gatekeeper.js`).** `python -c "open('~/.claude/settings.json','w')"`, `node -e`, a heredoc for an interpreter, `[IO.File]::WriteAllText` and `sed -i` changed a guarded file without a question. The gatekeeper now asks when a command holds a call that writes and a quoted string that is the path of a guarded file and nothing else, so prose that mentions `CLAUDE.md` stays silent. A relative path counts from the last `cd`, or from the session directory, as it does for `Write` and `Edit`. Replayed on 45 days of past commands, it asks about 4 more times a day, and roughly 85% of a reviewed sample did edit a guarded file. Not covered: a script run from a file, a path built from pieces or variables, and a relative target of `cp`, `mv` or `>`. Copy the hook to `~/.claude/hooks/` to get the fix.
 - **A Sven approval no longer expires before it can be used (`hooks/sven-gatekeeper.js`).** The block message printed a token whose five minutes had started at the block, so an owner who confirmed later than that approved a dead token; it happened twice on 2026-12-30. The printed token has no `expires_at` now, and the five minutes run from the moment the token file is written. Copy the hook to `~/.claude/hooks/` to get the fix.
 - **The documented hook test command runs the tests in Git Bash (`hooks/README.md`).** `node --test "$HOME/.claude/skills/hooks/_tests/*.test.js"` handed node a `/c/Users/...` glob that matches nothing, so it reported `tests 0` and exited 0: a green result for guards that were never tested. The command is now relative to the repo root and runs 183 tests in Git Bash and in PowerShell.
+
+### Rollback
+- No schema change. Go back to 4.6.1: `git checkout v4.6.1`, or on a branch with a clean tree run `git restore --source=v4.6.1 --staged --worktree -- .` from the repo root and commit.
+- The live hooks do not follow the repo. After going back, copy `hooks/*.js` to `~/.claude/hooks/` in one command: the 4.6.2 `gitleaks-guard.js` next to the 4.6.1 `destructive-guard.js` blocks every command.
+- To commit while a pre-commit check is broken, put `PRECOMMIT_CHECK=off` in the command; that needs no rollback.
 
 ## [4.6.1] - 2026-12-30
 
@@ -632,7 +641,8 @@ Found by the Sonnet harness run of this release:
 
 | Version | Status |
 |---------|--------|
-| 4.6.1 | Current |
+| 4.6.2 | Current |
+| 4.6.1 | Previous |
 | 4.6.0 | Previous |
 | 4.5.1 | Previous |
 | 4.5.0 | Previous |
