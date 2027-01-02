@@ -430,6 +430,88 @@ test('more irreversible deploys, unpublishes and database wipes are denied', () 
   }
 });
 
+// A real origin with a branch in every state, and `work`, a clone that lacks the last push to it.
+function makeOrigin() {
+  const root = fs.mkdtempSync(path.join(tmp, 'delete-'));
+  const at = (name) => path.join(root, name);
+  const git = (dir, args, input) => {
+    const r = spawnSync('git', args, { cwd: at(dir), encoding: 'utf8', input });
+    assert.strictEqual(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  };
+  // Each list is a commit: the branch that it lands on, then the branches that are its parents.
+  const commit = (repo, ...commits) => git(repo, ['fast-import', '--quiet'], commits.map(([branch, ...parents]) => [
+    `commit refs/heads/${branch}`, 'committer a <a@a.com> 0 +0000', `data ${branch.length}`, branch,
+    ...parents.map((p, i) => `${i ? 'merge' : 'from'} refs/heads/${p}^0`), '', 'checkpoint', '', '',
+  ].join('\n')).join(''));
+
+  git('.', ['init', '-q', '--bare', '-b', 'main', 'origin.git']);
+  commit('origin.git', ['main'], ['open', 'main'], ['merged', 'main'], ['main', 'main', 'merged'],
+    ['fix/also-merged', 'main'], ['main', 'main', 'fix/also-merged'], ['moved', 'main'], ['main', 'main', 'moved']);
+  git('origin.git', ['tag', 'v1', 'main']);
+  git('.', ['clone', '-q', 'origin.git', 'work']);
+  commit('origin.git', ['moved', 'moved']);
+  return { root, work: at('work'), at, git, commit };
+}
+let origin;   // built once; only the last test changes it
+const sharedOrigin = () => (origin ??= makeOrigin());
+
+test('deleting a remote branch only asks when origin confirms that all of it is merged', () => {
+  const { root, work } = sharedOrigin();
+  for (const [cmd, opts] of [
+    ['git push --verify origin --delete merged fix/also-merged'],
+    ['git push --verify origin -d merged 2>&1 | tail -3'],
+    ['git push --verify origin :merged', { tool: 'PowerShell' }],
+    [`cd "${work}" && git push --verify origin --delete merged`, { cwd: root }],
+  ]) {
+    const r = shell(cmd, { cwd: work, ...opts });
+    assert.strictEqual(decision(r), 'ask', `${cmd}: ${reasonOf(r)}`);
+    assert.doesNotMatch(reasonOf(r), /sven/i, cmd);
+  }
+});
+
+test('deleting any other remote branch needs a review, and the block says why', () => {
+  const { root, work } = sharedOrigin();
+  const form = /`git push --verify origin --delete <branch>`/;
+  for (const [cmd, why, opts] of [
+    ['git push --verify origin --delete merged open', /open has commits that are not in main/],
+    ['git push --verify origin -d open', /open has commits that are not in main/],
+    ['git push --verify origin :open', /open has commits that are not in main/],
+    ['git push --verify origin --delete moved', /git fetch origin/],
+    ['git push --verify origin --delete main', /main is the default branch/],
+    ['git push --verify origin --delete v1', /no branch v1/],
+    ['git push --verify origin --delete merged', /not a git repository/, { cwd: root }],
+    ['git push --verify upstream --delete merged', form],
+    ['git push --verify --prune origin --delete merged', form],
+    ['git push --verify origin --delete "$B"', form],
+    ['git push --verify origin --delete merged (Get-Old)', form, { tool: 'PowerShell' }],
+    ['cd "$REPO" && git push --verify origin --delete merged', form],
+    ['git push --verify --force origin --delete merged', /forced push/],
+    ['git push --verify origin --delete merged; dropdb app', /dropdb/],
+  ]) {
+    const r = shell(cmd, { cwd: work, ...opts });
+    assert.strictEqual(decision(r), 'deny', cmd);
+    assert.match(reasonOf(r), why, cmd);
+    assert.match(reasonOf(r), /ActionHash: [0-9a-f]{64}/, cmd);
+  }
+});
+
+test('a branch is judged by what origin holds now, at the address that the push goes to', () => {
+  const { work, at, git, commit } = sharedOrigin();
+  const remove = (name) => shell(`git push --verify origin --delete ${name}`, { cwd: work });
+
+  commit('origin.git', ['main', 'main', 'open']);
+  assert.match(reasonOf(remove('open')), /git fetch origin/, 'merged on origin, not fetched yet');
+  git('work', ['fetch', '-q']);
+  assert.strictEqual(decision(remove('open')), 'ask', 'merged and fetched');
+  assert.match(reasonOf(remove('moved')), /moved has commits that are not in main/, 'late work, fetched');
+
+  git('.', ['clone', '-q', '--bare', 'origin.git', 'fork.git']);
+  commit('fork.git', ['merged', 'moved']);
+  git('work', ['fetch', '-q', at('fork.git'), 'merged']);
+  git('work', ['remote', 'set-url', '--push', 'origin', at('fork.git')]);
+  assert.match(reasonOf(remove('merged')), /merged has commits that are not in main/, 'unmerged where the push goes');
+});
+
 test('a matching token allows the one action and is consumed', () => {
   const input = bash('npm publish');
   writeToken(input);

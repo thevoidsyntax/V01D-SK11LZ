@@ -396,4 +396,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanTokens, findGitCommands, findPushes, decide, scanCode, nestedCode, commandIndexes, commandName };
+module.exports = { scanTokens, findGitCommands, findPushes, isPlain, decide, scanCode, nestedCode, commandIndexes, commandName };
