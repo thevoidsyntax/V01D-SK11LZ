@@ -24,8 +24,8 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
-const { scanCode, expandHome, CHANGE_DIR } = require('./destructive-guard.js');
-const { scanTokens, nestedCode } = require('./ask-on-git-push.js');
+const { scanCode, expandHome, CHANGE_DIR, findGitWork } = require('./destructive-guard.js');
+const { scanTokens, nestedCode, isPlain, scanCode: scanGit } = require('./ask-on-git-push.js');
 
 const HOOKS_DIR = process.env.SVEN_HOOKS_DIR || path.join(os.homedir(), '.claude', 'hooks');
 const LOG_DIR = process.env.SVEN_LOG_DIR || path.join(os.homedir(), '.claude', 'logs');
@@ -130,9 +130,7 @@ function classifyCommand(inv, depth = 0) {
     if (a.some((x) => x === '--force' || x === '--force-with-lease' || x === '-f')) {
       return 'a forced push rewrites remote history; the old commits stay only in the reflog';
     }
-    if (a.includes('--delete')) {
-      return 'deleting a remote branch removes it for everyone';
-    }
+    if (deletesBranch(a)) return DELETES_BRANCH;
   }
   if (name === 'vercel' && a.includes('--prod')) {
     return 'vercel --prod deploys to production';
@@ -181,6 +179,55 @@ function irreversibleReasons(command) {
     reasons.push('a DROP or TRUNCATE statement destroys the table and its rows');
   }
   return reasons;
+}
+
+// --------------------------------------------------------------- deleted branches
+
+const DELETES_BRANCH = 'deleting a remote branch removes it for everyone';
+const MERGED = 'This deletes only merged branches: origin confirms that every commit of them is in its default branch.';
+const HOW_TO_DELETE = 'A branch that is merged into the default branch of origin needs no review. For that, write the delete as '
+  + '`git push --verify origin --delete <branch>`, with the names and the folder spelled out';
+
+// Every spelling of a delete: --delete, which git also takes shortened, -d, and :branch.
+const deletesBranch = (args) => args.some((a) => /^(?:--de|-[nqvuf46]*d|\+?:.)/.test(a));
+
+// What a review has to settle before the branches may go, or null when origin itself confirms that
+// every commit of them is in its default branch. The local copy cannot confirm it: it does not know
+// what others pushed since the last fetch.
+function unmergedReason(command, cwd) {
+  // Without the option or the colon, the delete must read as a plain push: origin, names, no more.
+  const deletes = scanGit(command).map(({ args }) => args).filter((args) => args[0] === 'push' && deletesBranch(args))
+    .map((args) => args.slice(1).filter((a) => !/^(?:--verify|--delete|-d)$/.test(a)).map((a) => a.replace(/^:/, '')));
+  const names = deletes.flatMap((args) => args.filter((a) => !a.startsWith('-')).slice(1));
+  const [dir, ...elsewhere] = findGitWork(command, cwd).pushDirs;
+  if (!names.length || !deletes.every((args) => isPlain(args)) || !dir || elsewhere.length) return HOW_TO_DELETE;
+
+  const git = (...args) => spawnSync('git', args, {
+    cwd: dir, encoding: 'utf8', timeout: 20_000, windowsHide: true,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+  });
+  const address = git('remote', 'get-url', '--push', 'origin');   // a fetch may go elsewhere
+  const answer = address.status !== 0 ? address
+    : git('ls-remote', '--symref', '--', address.stdout.trim(), 'HEAD', ...names.map((n) => `refs/heads/${n}`));
+  const main = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(answer.stdout)?.[1];
+  if (answer.status !== 0 || !main) {
+    const why = String(answer.stderr || answer.error || 'it names no default branch').trim().split('\n')[0];
+    return `Origin could not be asked whether it is merged (${why})`;
+  }
+
+  const tips = new Map(answer.stdout.split('\n').map((line) => line.split('\t').reverse()));
+  for (const name of names) {
+    const tip = tips.get(`refs/heads/${name}`);
+    if (!tip) return `Origin has no branch ${name}`;
+    if (name === main) return `${name} is the default branch of origin`;
+    const { status } = git('merge-base', '--is-ancestor', tip, tips.get('HEAD'));
+    if (status === 1) return `${name} has commits that are not in ${main}`;
+    if (status !== 0) {
+      return `This clone lacks commits that origin has, so ${name} cannot be compared with ${main}. `
+        + 'Run `git fetch origin` in a call of its own, then try again';
+    }
+  }
+  return null;
 }
 
 // A shell command can write to a live hook or a skill file without ever being a Write tool
@@ -599,11 +646,19 @@ function handle(input) {
 
   let decision = null;
   let reason = '';
+  let merged = false;
   if (tool === 'Bash' || tool === 'PowerShell') {
     const command = String(input.tool_input?.command || '');
     const reasons = irreversibleReasons(command);
-    if (reasons.length) { decision = 'deny'; reason = reasons.join('. '); }
-    else if (TOKEN_MENTION.test(command)) {
+    if (reasons.length) {
+      decision = 'deny';
+      reason = reasons.join('. ');
+      if (reason === DELETES_BRANCH) {
+        const open = unmergedReason(command, input.cwd);
+        merged = !open;
+        if (merged) { decision = 'ask'; reason = MERGED; } else reason += `. ${open}`;
+      }
+    } else if (TOKEN_MENTION.test(command)) {
       decision = 'ask';
       reason = 'This command touches the Sven approval token (.sven-approved.json), and the owner signs off, not the model.';
     } else {
@@ -627,7 +682,7 @@ function handle(input) {
 
   log(`${decision} ${tool} ${identity.target} :: ${reason}`);
   if (dry) return;
-  decide(decision, blockMessage(reason, identity, sessionId));
+  decide(decision, merged ? reason : blockMessage(reason, identity, sessionId));
   if (decision === 'deny') {
     notify(['--verdict', 'NEED_USER_DECISION', '--title', 'Gatekeeper blocked an action', '--domain', 'Irreversible action', '--risk', reason.slice(0, 400), '--next', 'Run /sven, then approve with the token']);
   }

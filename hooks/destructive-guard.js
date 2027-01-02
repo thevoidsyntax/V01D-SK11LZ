@@ -64,11 +64,13 @@ function expandHome(p) {
 }
 
 // Every `git commit` in the command: the directory it runs in, the `git add`s that run before it,
-// and whether it stages tracked files itself (-a). `dir` is null when the text does not say where
-// that is, as in `cd "$REPO"`; a variable that the same command sets to plain text is followed.
+// and whether it stages tracked files itself (-a). Also every directory that a `git push` runs in.
+// A directory is null when the text does not say where that is, as in `cd "$REPO"`; a variable that
+// the same command sets to plain text is followed.
 // Known limit: every `cd` is taken to succeed, also both sides of `cd a || cd b`.
-function findCommits(command, cwd) {
+function findGitWork(command, cwd) {
   const commits = [];
+  const pushDirs = new Set();
   const adds = [];
   const vars = new Map();
   const at = (dir, p) => {
@@ -114,6 +116,7 @@ function findCommits(command, cwd) {
         const where = args.slice(0, args.length - rest.length)
           .reduce((d, a, i) => (a === '-C' ? at(d, args[i + 1] ?? '') : d), dir);
         if (sub === 'add' || sub === 'stage') adds.push({ dir: where, args: rest });
+        if (sub === 'push') pushDirs.add(where);
         if (sub === 'commit') {
           const paths = rest.includes('--') ? [{ dir: where, args: rest.slice(rest.indexOf('--')) }] : [];
           const { chars, long } = flagSet(rest);
@@ -133,8 +136,10 @@ function findCommits(command, cwd) {
   };
 
   walk(command, cwd || process.cwd(), 0);
-  return commits;
+  return { commits, pushDirs };
 }
+
+const findCommits = (command, cwd) => findGitWork(command, cwd).commits;
 
 // Flags of a command, split into short-option characters and recognized long options.
 function flagSet(args) {
@@ -254,4 +259,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanCode, findCommits, expandHome, CHANGE_DIR, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveRecurse, isCmdRecurse, isFindDelete };
+module.exports = { scanCode, findGitWork, findCommits, expandHome, CHANGE_DIR, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveRecurse, isCmdRecurse, isFindDelete };
