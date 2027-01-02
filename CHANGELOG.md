@@ -7,10 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.0] - 2027-01-02
+
+An approved push runs without a second dialog, deleting a merged remote branch takes one dialog instead of a Sven review, and editing a `.claude/settings.json` always asks.
+
 ### Changed
 - **A plain `git push` no longer opens a dialog (`hooks/ask-on-git-push.js`, `hooks/settings.reference.json`).** A push is agreed to in chat, and the dialog then asked for the same thing again. Branches or tags pushed by name to `origin`, with nothing forced or deleted, now run without it: 180 of the 226 commands with a push in the last 62 days. Any other push (a force in any spelling, a deletion, another remote, `a:b`, `--tags`, a variable) is denied until it is written `git push --verify ...`. `--verify` is git's default and changes nothing. It is there so that `Bash(git push --verify *)` in `permissions.ask` shows those pushes to the user. Such a rule asks in every mode, and a hook's own question does not: in VS Code with bypass permissions, 383 of 455 edits that a hook had asked about ran in under two seconds, without a dialog. Copy the hook to `~/.claude/hooks/` first, and only then replace `Bash(git push *)` and `PowerShell(git push *)` in `settings.json`. With the old hook and the new rules, only the hook's own question stands before a forced push.
 - **Editing a `.claude/settings.json` always asks (`hooks/settings.reference.json`).** That file can switch off every guard, and in VS Code with bypass permissions the gatekeeper's question about an `Edit` or a `Write` does not open a dialog. `Edit(//**/.claude/settings.json)` in `permissions.ask` does: the same edit ran in 0.6 seconds before the rule and waited for an answer after it. The rule covers your own file and the one in any project. Add the line to your `settings.json`.
 - **Deleting a merged remote branch takes one dialog instead of a Sven review (`hooks/sven-gatekeeper.js`, `hooks/destructive-guard.js`, `hooks/ask-on-git-push.js`).** 15 of the 25 reviews in the Sven log on the owner's machine were about such a delete, and all 15 approved it. The gatekeeper now asks `origin`: when every commit of the branch is in the default branch there, only the dialog for `git push --verify origin --delete <branch>` is left. Any other delete still needs the review, and the block says why: commits that are not in `main`, the default branch itself, a name that `origin` does not have, or a clone that needs `git fetch origin` first. `-d` and `:branch` now count as a delete too; before, they got only the dialog, also for unmerged work. In 320 random histories the gatekeeper called a branch merged 100 times and was right each time, judged by `git for-each-ref --merged` in `origin`. Not covered: after a squash or rebase merge the original commits are not in the default branch, so that delete still needs the review, and nothing checks for an open pull request based on the branch. Copy the three hooks to `~/.claude/hooks/` together: next to an old version of either of the other two, the new gatekeeper blocks every branch delete.
+
+### Rollback
+- No schema change. Go back to 4.6.2: `git checkout v4.6.2`, or on a branch with a clean tree run `git restore --source=v4.6.2 --staged --worktree -- .` from the repo root and commit.
+- The live hooks and `settings.json` do not follow the repo. First put `Bash(git push *)` and `PowerShell(git push *)` back in `permissions.ask`: the 4.6.2 hook only asks about a push such as `git push origin +main`, and without those rules not every mode shows that question. Then copy `hooks/*.js` to `~/.claude/hooks/` in one command: the 4.7.0 `sven-gatekeeper.js` next to the 4.6.2 `destructive-guard.js` blocks every branch delete.
 
 ## [4.6.2] - 2027-01-01
 
@@ -646,7 +654,8 @@ Found by the Sonnet harness run of this release:
 
 | Version | Status |
 |---------|--------|
-| 4.6.2 | Current |
+| 4.7.0 | Current |
+| 4.6.2 | Previous |
 | 4.6.1 | Previous |
 | 4.6.0 | Previous |
 | 4.5.1 | Previous |
