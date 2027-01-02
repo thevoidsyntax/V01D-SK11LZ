@@ -18,21 +18,10 @@ const path = require('path');
 
 const { scanTokens, nestedCode, commandIndexes, commandName } = require('./ask-on-git-push.js');
 
-// Every top-level command invocation in the token list: { name, args }.
-function findInvocations(toks) {
-  return commandIndexes(toks).map((i) => {
-    const args = [];
-    for (let j = i + 1; j < toks.length && !toks[j].sep; j++) args.push(toks[j].t);
-    return { name: commandName(toks[i].t), args };
-  });
-}
-
-// Every invocation in the text, including code handed to a nested shell or eval.
-function scanCode(code, depth = 0) {
-  if (depth > 3) return [];
-  const toks = scanTokens(code);
-  const out = findInvocations(toks);
-  for (const inner of nestedCode(toks)) out.push(...scanCode(inner, depth + 1));
+// Every command in the text as { name, args }, code handed to a nested shell or eval included.
+function scanCode(command) {
+  const out = [];
+  walkCommands(command, '', ({ name, args }) => { if (name) out.push({ name, args }); });
   return out;
 }
 
@@ -63,79 +52,129 @@ function expandHome(p) {
   return process.platform === 'win32' ? full.replace(/^\/([a-z])(?=\/|$)/i, '$1:') : full;
 }
 
-// Every `git commit` in the command: the directory it runs in, the `git add`s that run before it,
-// and whether it stages tracked files itself (-a). Also every directory that a `git push` runs in.
-// A directory is null when the text does not say where that is, as in `cd "$REPO"`; a variable that
-// the same command sets to plain text is followed.
+// The words that a{b,c} stands for. Only the first list is read; a second one stays as it is.
+function spread({ t, bare = t, quoted }) {
+  const list = !quoted && bare.includes(',') && /^([^]*?)(?<!\$)\{([^{}]*,[^{}]*)\}([^]*)$/.exec(t);
+  return list ? list[2].split(',').map((x) => list[1] + x + list[3]) : [t];
+}
+
+// The value of a ( ) that only the shell can work out. at() has no path for it.
+const UNKNOWN = '$( )';
+
+// Calls `visit` for every command in the text, in the order that the shell runs them, with its name,
+// its arguments, all its words (the redirections too), and the directory that it runs in. The name is
+// empty when no word is a command, as in `"x" > f`. A ( ) or a $( ) is one word of the command around it
+// and keeps its own words in `inner`. at(dir, path) resolves a path as the command does.
+// A directory or a path is null when the text does not say where it is, as in `cd "$REPO"`; a variable
+// that the same command sets to plain text is followed.
 // Known limit: every `cd` is taken to succeed, also both sides of `cd a || cd b`.
-function findGitWork(command, cwd) {
-  const commits = [];
-  const pushDirs = new Set();
-  const adds = [];
+function walkCommands(command, cwd, visit) {
   const vars = new Map();
+  // Too long for a path: not followed. X="$X$X", again and again, would fill the memory.
+  const assign = (name, value) => vars.set(name, value.length < 10_000 ? value : UNKNOWN);
+  const fill = (text) => text.replace(/\$(?:(\w+)|\{(\w+)\})/g, (all, a, b) => vars.get(a ?? b) ?? all);
   const at = (dir, p) => {
-    const to = expandHome(p.replace(/\$(?:(\w+)|\{(\w+)\})/g, (all, a, b) => vars.get(a ?? b) ?? all));
+    const to = expandHome(fill(p));
     if (/[$`%]/.test(to)) return null;
     return path.isAbsolute(to) ? path.resolve(to) : dir && path.resolve(dir, to);
   };
 
   const walk = (code, from, depth) => {
     if (depth > 3) return;
-    const groups = [];   // where to go back to after a ( )
-    const stack = [];    // and after a pushd
+    const groups = [];   // what stands around a ( ), and the directory to go back to
+    const stack = [];    // the directories to go back to after a pushd
     let dir = from;
     let words = [];
 
-    const runCommand = () => {
-      for (const inner of nestedCode(words)) walk(inner, dir, depth + 1);
+    // Visits one command. Returns what it read: its name, where that stands, and its arguments.
+    const read = (words) => {
       const [start = words.length] = commandIndexes(words);
       for (const { t } of words.slice(0, start)) {
         const set = /^(\w+)=([^]*)$/.exec(t);
-        if (set) vars.set(set[1], set[2]);
+        if (set) assign(set[1], fill(set[2]));
       }
-      if (start === words.length) return;
 
       // The arguments, without redirections: `git add . 2>/dev/null` adds "." and nothing else.
       const args = [];
       for (let i = start + 1; i < words.length; i++) {
-        if (!words[i].sep) { args.push(words[i].t); continue; }
-        if (/^\d$/.test(args[args.length - 1] ?? '')) args.pop();
+        if (!words[i].sep) { args.push(...spread(words[i])); continue; }
+        if (/^\d$/.test(words[i - 1]?.t) && words[i - 1].at === words[i].at - 1) args.pop();   // the 2 of 2>
         while (words[i + 1]?.sep) i++;
         i++;
       }
 
-      const name = commandName(words[start].t);
+      const name = start < words.length ? commandName(words[start].t) : '';
+      visit({ name, args, words, dir, at });
       if (CHANGE_DIR.has(name)) {
         const to = args.find((a) => !a.startsWith('-'));
         if (name.startsWith('push')) stack.push(dir);
         if (to) dir = at(dir, to);
-      } else if (DIR_BACK.has(name)) {
-        if (stack.length) dir = stack.pop();
-      } else if (name === 'git') {
-        const { sub, rest } = gitSubcommand(args);
-        const where = args.slice(0, args.length - rest.length)
-          .reduce((d, a, i) => (a === '-C' ? at(d, args[i + 1] ?? '') : d), dir);
-        if (sub === 'add' || sub === 'stage') adds.push({ dir: where, args: rest });
-        if (sub === 'push') pushDirs.add(where);
-        if (sub === 'commit') {
-          const paths = rest.includes('--') ? [{ dir: where, args: rest.slice(rest.indexOf('--')) }] : [];
-          const { chars, long } = flagSet(rest);
-          commits.push({ dir: where, adds: [...adds, ...paths], all: chars.has('a') || long.has('--all') });
-        }
+      } else if (DIR_BACK.has(name) && stack.length) {
+        dir = stack.pop();
       }
+      return { name, start, args };
+    };
+
+    // Runs the words. Returns their value in PowerShell, as far as the text says: of "a" + $b, and of
+    // Join-Path $HOME a. `$x = ...` sets $x to it.
+    const runCommand = () => {
+      for (const inner of nestedCode(words)) walk(inner, dir, depth + 1);
+      const { name, start, args } = read(words);
+      // What follows a ( ) is an argument in `Remove-Item (Get-Item a) -Recurse`, and a command in
+      // `case $x in (a) rm b;; esac`. It is read as both. Past 20 of them, only up to the next one: a text
+      // with thousands would take too long.
+      const ends = words.flatMap((w, i) => (w.inner && i > start ? [i] : []));
+      ends.forEach((end, i) => read(words.slice(end + 1, i < 20 ? words.length : ends[i + 1])));
+
+      const set = words[1]?.t === '=' && /^(?:\[[\w.]+\])?\$(\w+)$/.exec(words[0].t);
+      const parts = words.slice(set ? 2 : 0);
+      const isSum = parts.length && parts.every((w, i) => (i % 2 ? w.t === '+' : w.bare !== undefined || w.t.startsWith('$')));
+      let value = UNKNOWN;
+      if (name === 'join-path') value = args.filter((a) => !a.startsWith('-')).map(fill).join('/');
+      else if (isSum) value = parts.filter((w, i) => i % 2 === 0).map((w) => fill(w.t)).join('');
+      if (set) assign(set[1], value);
+      return value;
     };
 
     for (const tok of [...scanTokens(code), { t: '\n', sep: true }]) {
       if (!tok.sep || tok.t === '>' || tok.t === '<') { words.push(tok); continue; }
-      if (tok.t === '{') words.push({ t: '{' });   // as in `git add x {a,b}.js`: only the shell knows the rest
-      runCommand();
+      if (tok.t === '(') { groups.push({ words, dir }); words = []; continue; }
+      if (tok.t === '{') words.push({ t: '{' });   // as in `git add {a,"b c"}.js`: only the shell knows the rest
+      const inner = words;
+      const value = runCommand();
       words = [];
-      if (tok.t === '(') groups.push(dir);
-      if (tok.t === ')' && groups.length) dir = groups.pop();
+      if (tok.t !== ')' || !groups.length) continue;
+      ({ words, dir } = groups.pop());
+      words.push({ t: value, bare: '', quoted: true, inner });
+    }
+    while (groups.length) {   // a ( that nothing closes
+      ({ words, dir } = groups.pop());
+      runCommand();
     }
   };
 
   walk(command, cwd || process.cwd(), 0);
+}
+
+// Every `git commit` in the command: the directory it runs in, the `git add`s that run before it,
+// and whether it stages tracked files itself (-a). Also every directory that a `git push` runs in.
+function findGitWork(command, cwd) {
+  const commits = [];
+  const pushDirs = new Set();
+  const adds = [];
+  walkCommands(command, cwd, ({ name, args, dir, at }) => {
+    if (name !== 'git') return;
+    const { sub, rest } = gitSubcommand(args);
+    const where = args.slice(0, args.length - rest.length)
+      .reduce((d, a, i) => (a === '-C' ? at(d, args[i + 1] ?? '') : d), dir);
+    if (sub === 'add' || sub === 'stage') adds.push({ dir: where, args: rest });
+    if (sub === 'push') pushDirs.add(where);
+    if (sub === 'commit') {
+      const paths = rest.includes('--') ? [{ dir: where, args: rest.slice(rest.indexOf('--')) }] : [];
+      const { chars, long } = flagSet(rest);
+      commits.push({ dir: where, adds: [...adds, ...paths], all: chars.has('a') || long.has('--all') });
+    }
+  });
   return { commits, pushDirs };
 }
 
@@ -259,4 +298,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanCode, findGitWork, findCommits, expandHome, CHANGE_DIR, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveRecurse, isCmdRecurse, isFindDelete };
+module.exports = { scanCode, walkCommands, findGitWork, findCommits, expandHome, PS_REMOVE_NAMES, classify, isResetHard, isCleanForce, isBranchForceDelete, isCheckoutDiscard, isRestoreDiscard, isGhRepoDelete, isRmForceRecurse, isPsRemoveRecurse, isCmdRecurse, isFindDelete };

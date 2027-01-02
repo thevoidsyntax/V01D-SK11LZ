@@ -4,7 +4,8 @@
 //   1. AskUserQuestion - tell the model to answer as Sven with a recommended option, and ping the
 //      user on Telegram while the question is on screen.
 //   2. Bash|PowerShell|Write|Edit|MultiEdit - deny the irreversible, ask before touching
-//      architecture-critical files.
+//      architecture-critical files, and deny a shell command that changes a hook or the settings
+//      unless a permissions.ask rule shows it to the user.
 //
 // Destructive-command detection is NOT repeated here: destructive-guard.js (ask) plus the
 // permissions.ask globs in settings.json already own rm -rf, git reset --hard, git clean -f,
@@ -24,7 +25,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
-const { scanCode, expandHome, CHANGE_DIR, findGitWork } = require('./destructive-guard.js');
+const { scanCode, walkCommands, findGitWork, expandHome, PS_REMOVE_NAMES } = require('./destructive-guard.js');
 const { scanTokens, nestedCode, isPlain, scanCode: scanGit } = require('./ask-on-git-push.js');
 
 const HOOKS_DIR = process.env.SVEN_HOOKS_DIR || path.join(os.homedir(), '.claude', 'hooks');
@@ -63,7 +64,6 @@ function log(line) {
 
 const SQL_DESTRUCTIVE = /\b(drop\s+(table|database|schema)|truncate\s+table)\b/i;
 const SQL_CLIENTS = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'sqlcmd', 'cockroach', 'clickhouse-client', 'duckdb']);
-const TOKEN_MENTION = /\.sven-approved/i;
 
 // `./bin/rails`, `C:\tools\psql.exe` and `rails` are the same command.
 const baseName = (s) => String(s).toLowerCase().split(/[\\/]/).pop().replace(/\.exe$/, '');
@@ -230,79 +230,159 @@ function unmergedReason(command, cwd) {
   return null;
 }
 
-// A shell command can write to a live hook or a skill file without ever being a Write tool
-// call, so the permission layer sees only the command name. The same critical-file rules
-// therefore apply to the target of a write.
-const WRITE_COMMANDS = new Set(['cp', 'mv', 'tee', 'install', 'rsync', 'scp']);
-const WRITE_COMMANDS_ALL_TARGETS = new Set(['tee', 'set-content', 'out-file', 'add-content', 'copy-item', 'move-item']);
+// --------------------------------------------------------------- files that a shell command changes
 
-// The paths with quotes that a '>' writes to. The text outside quotes does not hold them whole.
-function quotedRedirectTargets(code, depth = 0) {
-  if (depth > 3) return [];
-  const toks = scanTokens(code);
-  const own = toks.filter((t, i) => t.raw && toks[i - 1]?.sep && toks[i - 1].t === '>').map((t) => t.t);
-  return [...own, ...nestedCode(toks).flatMap((c) => quotedRedirectTargets(c, depth + 1))];
-}
+// A shell command can write to a live hook or a skill file without ever being a Write tool call, so
+// the permission layer sees only the command name. The same critical-file rules therefore apply to
+// every file that the command changes.
+const COPIES = new Set(['cp', 'install', 'rsync', 'scp', 'ln', 'copy-item', 'copy', 'cpi']);
+const MOVES = new Set(['mv', 'move-item', 'move', 'mi', 'rename-item', 'ren', 'rni']);
+const WRITES = new Set(['tee', 'tee-object', 'set-content', 'sc', 'out-file', 'add-content', 'ac', 'clear-content', 'clc']);
+const REMOVES = new Set([...PS_REMOVE_NAMES, 'unlink', 'truncate', 'shred']);
+const OUTPUT = /^(?:-o|--output(?:-document)?|-outfile)$/i;   // of curl, wget, Invoke-WebRequest
+const IN_PLACE = /^(?:-[a-zE]*i|--in-place)/;   // sed and perl
+// Commands that leave the files they name as they are.
+const READERS = new Set(['ls', 'cat', 'head', 'tail', 'grep', 'rg', 'sed', 'stat', 'file', 'wc', 'cmp', 'diff', 'find', 'test', '[', '[[',
+  'echo', 'printf', 'git', 'jq', 'test-path', 'get-content', 'get-item', 'get-childitem', 'select-string']);
 
-// The paths a shell command writes to: the target of a copy or a move, every file of a
-// tee, and the destination of a redirection. The '>' itself must stand outside quotes, so one
-// in a commit message stays prose.
-function shellWriteTargets(command) {
-  const out = quotedRedirectTargets(command);
-  for (const inv of scanCode(command)) {
-    const name = baseName(inv.name);
-    const args = inv.args.filter((a) => !String(a).startsWith('-'));
-    if (!args.length) continue;
-    if (WRITE_COMMANDS_ALL_TARGETS.has(name)) out.push(...args);
-    else if (WRITE_COMMANDS.has(name)) out.push(args[args.length - 1]);
-  }
-  const text = unquotedCode(command);
-  const re = /(?:^|\s)>>?\s*([^\s;|&>]+)/g;
-  let m;
-  while ((m = re.exec(text)) !== null) out.push(m[1]);
-  return out;
-}
+const TOKEN = /\.sven-approved\.json$/i;
+// What the gates themselves rest on: without a hook, or with other settings, nothing is asked any more.
+const GUARDS = /(?:^|[\\/])(?:\.claude[\\/]+(?:(?:hooks|channels)(?:[\\/]|$)|settings(?:\.local)?\.json$)|\.sven-approved\.json$)/i;
 
 // Code in a command (python -c, node -e, a heredoc for an interpreter, [IO.File]::WriteAllText)
 // opens files by itself. The text shows that it writes, but not which path each call gets, so
-// every quoted string that is a file path and nothing else counts as a target. Prose that
-// mentions CLAUDE.md is not such a string.
-// Known limits: a script that is run from a file, and a path built from pieces or variables.
+// every string that is a file path and nothing else counts as a target. Prose that mentions
+// CLAUDE.md is not such a string.
+// Known limits: a script that is run from a file, and a path that only the running code knows.
 const CODE_WRITES = new RegExp([
   /(?:,|mode\s*=|open\()\s*\\?['"](?:[rbt]*[wa][bt+]*|r[bt]*\+[bt]*)\\?['"]/, // open(p, 'w')
   /(?:write|append)_?(?:text|bytes|file|all|stream)|StreamWriter|file_put_contents|\bFile\.write/,
   /copy_?file|\bcpSync|shutil\.(?:copy|move|rmtree)|File\]::(?:Copy|Move|Replace|Delete)/,
   /\.(?:unlink|rename)\(|(?:unlink|rename|rm)Sync|\bos\.(?:remove|replace)\(/,
 ].map((re) => re.source).join('|'), 'i');
+const NET_WRITES = /File\]::(?!Read|Exists|Get|Open(?:Read|Text))|StreamWriter/i;   // PowerShell: [IO.File]::WriteAllText
+const INTERPRETERS = /^(?:python[\d.]*|py|node|deno|bun|tsx|perl|ruby|php|powershell|pwsh)$/;
 const PATH_ONLY = /^(?:[a-z]:[\\/][^:*?<>|]*|[^\s:*?<>|=;,{}]*)(?:\.[a-z][a-z0-9]*|dockerfile)$/i;
-const IN_PLACE = /^(?:-[a-zE]*i|--in-place)/;
 
-// The files that code in the command, or an in-place sed or perl, may write to. These edit a
-// file the way Edit does, so a relative path is resolved the same way: against the last cd in
-// the command, or else the session directory. A directory in a variable stays as written.
-function codeWriteTargets(command, cwd) {
-  const at = (dir, p) => (/^(?:[a-z]:|[\\/~$%])/i.test(p) ? p : path.join(dir, p));
-  const out = [];
-  let dir = String(cwd || '');
-  for (const inv of scanCode(command)) {
-    const name = baseName(inv.name);
-    const args = inv.args.filter((a) => !a.startsWith('-'));
-    if (CHANGE_DIR.has(name) && args.length) dir = at(dir, args[0]);
-    else if ((name === 'sed' || name === 'perl') && inv.args.some((a) => IN_PLACE.test(a))) {
-      out.push(...args.filter((a) => PATH_ONLY.test(a)).map((a) => at(dir, a)));
+// The words of program code: a string, a name with its dots, or one sign. A string in triple quotes
+// is a text, and so is one in backticks that puts nothing in: prose writes file names that way.
+const CODE_WORD = /"""[^]*?"""|'''[^]*?'''|`[^`$\n]*`|(?:\b[rbfu]{1,2})?(["'`])((?:\\.|(?!\1)[^\\\n])*)\1|[\w$.]+|\S/gi;
+const MAKES_PATH = /(?:^|\.)(?:join|joinpath|combine|resolve|expanduser|abspath|path)$|^str$/i;   // of its arguments
+const ONLY_READS = /(?:^|\.)(?:read\w*|require|exists\w*|(?:starts|ends)_?with|includes)$/i;
+const OPENS = /open(?:sync)?$/i;
+const TO_WRITE = /^(?=.*[wax+])[rwaxbt+]{1,3}$/;   // the mode in open(p, 'w')
+
+// The values in code that may be paths, each put together from its pieces: join(ROOT, 'hooks', 'x.js'),
+// root + '/x.js', ROOT / 'x.js', `${root}/x.js`. A piece that the code does not settle reads as $name.
+// What a call only reads is left out.
+function codePaths(code) {
+  const paths = [];
+  const values = new Map();   // what the code has set so far
+  const open = [];            // the brackets around this word, each with the word before it
+  let path = null;            // the value that is being put together
+  let glue = null;            // what stands between it and the next piece
+  let name = null;            // what it is assigned to
+  let before = '';
+  const end = () => {
+    if (path !== null) {
+      paths.push(path);
+      if (name) values.set(name, path);
+      name = null;
     }
+    path = glue = null;
+  };
+  const known = (n) => values.get(n) ?? `$${n.replace(/^\$/, '')}`;
+
+  for (const [word, quote, string] of code.matchAll(CODE_WORD)) {
+    const call = open[open.length - 1];
+    if (quote || /^[\w$]/.test(word)) {
+      if (OPENS.test(call?.before) && TO_WRITE.test(string)) call.writes = true;
+      const piece = quote ? string.replace(/\$?\{([^{}]*)\}|\$\w+/g, (all, n) => (/\W/.test(n ?? '') ? '$' : known(n ?? all))) : known(word);
+      if (glue === null) { end(); path = piece; } else path = (path ?? '$') + glue + piece;
+      glue = null;
+    } else if (/^[([{]/.test(word)) {
+      if (/^[\w$]/.test(before)) path = null; else end();   // the name of a call is no piece
+      open.push({ before, from: paths.length, name });
+      if (!MAKES_PATH.test(before)) name = null;
+      glue = null;
+    } else if (/^[)\]}]/.test(word)) {
+      const closed = open.pop() ?? {};
+      if (before === '(') {   // home = os.homedir()
+        path = '$';
+        name = closed.name;
+      } else if (ONLY_READS.test(closed.before) || (OPENS.test(closed.before) && !closed.writes)) {
+        paths.length = closed.from;
+        path = null;
+      }
+    } else if (word === '+' || word === '/' || (word === ',' && MAKES_PATH.test(call?.before))) {
+      path ??= '$';
+      glue = word === '+' ? '' : '/';
+    } else if (!word.startsWith('.')) {
+      end();
+      name = word === '=' && /^[\w$]+$/.test(before) ? before : null;
+    }
+    before = word;
   }
-  if (CODE_WRITES.test(command)) {
-    const strings = command.split(/['"\n]/).map((s) => (s.endsWith('\\') ? s.slice(0, -1) : s)); // \"x\"
-    out.push(...strings.filter((s) => PATH_ONLY.test(s)).map((s) => at(dir, s)));
-  }
+  end();
+  return paths;
+}
+
+// Every file that a shell command changes: what the command does to it, `full`, its path as the
+// command resolves it, and `file`, the path by which a critical file is told. For a target of the
+// shell that is the path as written: `mv a.js b.js` says nothing about where b.js lands, and
+// resolving it against a repo would make every file in the repo critical. Code edits a file the way
+// Edit does, so there it is resolved. Without `file` only the guards matter.
+function changedFiles(command, cwd) {
+  const out = [];
+  let resolve = (p) => p;
+  const add = (does, paths, file) => out.push(...paths.map((p) => ({ does, full: resolve(p), file: file(p) })));
+  const asWritten = (p) => p;
+  // A folder that goes takes its files along: rm -r ~/.claude
+  const gone = (does, paths) => add(does, paths.flatMap((p) => [p, `${p}/settings.json`]), () => null);
+  const isPath = (p) => PATH_ONLY.test(p) || (GUARDS.test(p) && !/[\s*()]/.test(p));   // also a folder of guards
+  const inCode = (paths) => add('writes from inline code and names', paths.filter(isPath), resolve);
+
+  walkCommands(command, cwd, ({ name, args, words, dir, at }) => {
+    resolve = (p) => at(dir, p) ?? p;
+    const base = baseName(name);
+    const files = args.filter((a) => !a.startsWith('-'));
+    add('writes to', words.filter((w, i) => !w.sep && words[i - 1]?.sep && words[i - 1].t === '>').map((w) => w.t), asWritten);
+
+    if (COPIES.has(base) || MOVES.has(base)) {
+      const option = args.findIndex((a) => /^-(?:t$|dest)/i.test(a)) + 1;   // cp -t DIR, Copy-Item -Destination DIR
+      const to = option ? args[option] : files[files.length - 1];
+      const from = files.filter((f) => f !== to);
+      if (to) add('writes to', [to], asWritten);
+      add('writes to', from.map((f) => `${to}/${path.win32.basename(f)}`), () => null);
+      if (MOVES.has(base)) gone('moves', from);
+    } else if (WRITES.has(base)) {
+      add('writes to', files, asWritten);
+    } else if (REMOVES.has(base)) {
+      gone('removes', files);
+    } else if ((base === 'sed' || base === 'perl') && args.some((a) => IN_PLACE.test(a))) {
+      inCode(files);
+    } else if (!READERS.has(base)) {
+      add('writes to', args.filter((a, i) => OUTPUT.test(args[i - 1])), asWritten);
+      add('names', files.filter((f) => !/\s/.test(f) && TOKEN.test(resolve(f))), () => null);
+    }
+
+    const runs = !name || words.some((w) => !w.sep && INTERPRETERS.test(baseName(w.t)));
+    const code = words.flatMap((w) => [w.stdin, runs && w.raw && w.t]).filter((c) => c && CODE_WRITES.test(c));
+    if (code.length) inCode([...code.flatMap(codePaths), ...files]);
+
+    // [IO.File]::WriteAllText($p, 'x'): what $p is, and what a Join-Path in its place makes, is known here.
+    const net = words.findIndex((w) => !w.quoted && NET_WRITES.test(w.t));
+    if (net !== -1) {
+      const given = words.slice(net + 1).flatMap((w) => w.inner ?? w).map((w) => w.t.replace(/,$/, ''));
+      inCode(given.filter((t) => /^\S+$/.test(t)).map(resolve));
+    }
+  });
+  // PowerShell code stands outside quotes.
+  if (NET_WRITES.test(unquotedCode(command))) inCode(codePaths(command));
   return out;
 }
 
-// Why a shell write matters, in the words of the file it lands on. A shell target is read
-// as written, not resolved against the working directory: `mv a.js b.js` says nothing about
-// where b.js lands, and resolving it against a repo would make every file in the repo
-// critical.
+// Why a change to a file matters, in the words of that file.
 function criticalShellPathReason(raw) {
   let p = expandHome(String(raw).trim().replace(/^["']|["']$/g, ''));
   if (!p) return null;
@@ -336,17 +416,28 @@ function criticalShellPathReason(raw) {
   return null;
 }
 
-// Why a shell write matters: the first target that lands on a critical file.
-function criticalWriteReason(command, cwd) {
-  const first = (targets, does) => {
-    for (const raw of targets) {
-      const why = criticalShellPathReason(raw);
-      if (why) return `This command ${does} ${String(raw).trim()}, and ${why}.`;
-    }
-    return null;
-  };
-  return first(shellWriteTargets(command), 'writes to')
-    || first(codeWriteTargets(command, cwd), 'writes from inline code and names');
+// The commands that change a guard and that a permissions.ask rule shows, when they stand alone. With
+// bypass permissions, Claude Code 2.1.358 drops the "ask" of a hook for a change that is plainly inside
+// .claude/, and a rule always gets through. So any other change to a guard is denied. Only the signs of a
+// path may stand in these two: the rule does not read a comment, for one.
+const SHOWN = /^(?:cp [-\w .\/~*{},:'"\\]+ ~\/\.claude\/hooks\/[\w.-]*|rm -rf [-\w .\/~*{},:'"\\]+)$/;
+const HOW_TO_SHOW = 'The user decides about such a change, and a question from this hook does not always reach them. '
+  + 'Write it in a form that permissions.ask shows: the Edit or Write tool, or a Bash call with nothing but '
+  + '`cp <files> ~/.claude/hooks/` or `rm -rf <files>`. If the command does not change that file, put its code in a script with Write and run that.';
+
+// The decision about the files that a shell command changes, or null when none of them is critical.
+// `plain`: the reason says it all, and there is nothing for Sven to review.
+function judgeChanges(command, cwd, tool) {
+  const files = changedFiles(command, cwd);
+  const says = (does, file) => `This command ${does} ${file}, and ${criticalShellPathReason(file)}.`;
+  const guard = files.find(({ full }) => GUARDS.test(full));
+  if (guard) {
+    const shown = tool === 'Bash' && SHOWN.test(command);
+    const why = says(guard.does, guard.full);
+    return { decision: shown ? 'ask' : 'deny', reason: shown ? why : `${why} ${HOW_TO_SHOW}`, plain: true };
+  }
+  const critical = files.find(({ file }) => file && criticalShellPathReason(file));
+  return critical ? { decision: 'ask', reason: says(critical.does, critical.file), plain: false } : null;
 }
 
 // --------------------------------------------------------------- critical files
@@ -572,7 +663,7 @@ function blockMessage(reason, identity, sessionId) {
   return (
     `${reason}\n\n` +
     `[SVEN GATEKEEPER] Run /sven to review this change first. If Sven approves (APPROVED or REVISED), ` +
-    `write ${TOKEN_FILE} with:\n` +
+    `use the Write tool to create ${TOKEN_FILE} with:\n` +
     `{"action_hash":"${identity.hash}","session_id":"${sessionId}"}\n` +
     `then repeat the exact same action. The token is one-time and expires ${TOKEN_TTL_MS / 60000} minutes after it is written.\n` +
     `ActionHash: ${identity.hash}`
@@ -646,24 +737,21 @@ function handle(input) {
 
   let decision = null;
   let reason = '';
-  let merged = false;
+  let plain = false;
   if (tool === 'Bash' || tool === 'PowerShell') {
     const command = String(input.tool_input?.command || '');
-    const reasons = irreversibleReasons(command);
+    const changes = judgeChanges(command, input.cwd, tool);
+    const reasons = changes?.plain ? [] : irreversibleReasons(command);
     if (reasons.length) {
       decision = 'deny';
       reason = reasons.join('. ');
       if (reason === DELETES_BRANCH) {
         const open = unmergedReason(command, input.cwd);
-        merged = !open;
-        if (merged) { decision = 'ask'; reason = MERGED; } else reason += `. ${open}`;
+        plain = !open;
+        if (plain) { decision = 'ask'; reason = MERGED; } else reason += `. ${open}`;
       }
-    } else if (TOKEN_MENTION.test(command)) {
-      decision = 'ask';
-      reason = 'This command touches the Sven approval token (.sven-approved.json), and the owner signs off, not the model.';
-    } else {
-      const why = criticalWriteReason(command, input.cwd);
-      if (why) { decision = 'ask'; reason = why; }
+    } else if (changes) {
+      ({ decision, reason, plain } = changes);
     }
   } else {
     const why = criticalFileReason(input.tool_input?.file_path);
@@ -682,8 +770,8 @@ function handle(input) {
 
   log(`${decision} ${tool} ${identity.target} :: ${reason}`);
   if (dry) return;
-  decide(decision, merged ? reason : blockMessage(reason, identity, sessionId));
-  if (decision === 'deny') {
+  decide(decision, plain ? reason : blockMessage(reason, identity, sessionId));
+  if (decision === 'deny' && !plain) {
     notify(['--verdict', 'NEED_USER_DECISION', '--title', 'Gatekeeper blocked an action', '--domain', 'Irreversible action', '--risk', reason.slice(0, 400), '--next', 'Run /sven, then approve with the token']);
   }
 }
