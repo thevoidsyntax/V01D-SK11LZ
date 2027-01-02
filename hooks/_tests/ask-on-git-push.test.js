@@ -205,6 +205,8 @@ test('a push after a shell keyword or an assignment is still a command', () => {
     'until git push; do sleep 1; done',
     'if ! git push; then echo failed; fi',
     '$out = git push origin main 2>&1',
+    '$out=git push origin main',
+    'if ($ok) { [string]$out =git push }',
   ]) {
     assert(seen(cmd), cmd);
   }

@@ -215,6 +215,25 @@ test('a destructive command after a keyword or a quoted value, or in a substitut
   assert(silent(run('X="a; rm -rf build"; echo hi')), 'the value is prose');
 });
 
+test('a flag after a ( ), in a list, or behind an assignment or a redirection is seen', () => {
+  for (const [cmd, shell] of [
+    ["find . \\( -name '*.log' -o -name '*.tmp' \\) -delete"],
+    ['rm $(cat list.txt) -rf'],
+    ['case $1 in (a) rm $(cat list.txt) -rf;; esac'],
+    ['for ((i=0;i<3;i++)) do rm -rf "b$i"; done'],
+    ['rm -{r,f} build'],
+    ['rm 2>/dev/null -rf build'],
+    ['Remove-Item build -Recurse "x`"(y"', 'PowerShell'],   // read as a ( that nothing closes
+    ["Remove-Item (Join-Path $env:TEMP 'x') -Recurse", 'PowerShell'],
+    ['$null=Remove-Item build -Recurse', 'PowerShell'],
+    [`X=ab; ${'X="$X$X"; '.repeat(40)}rm -rf build`],   // too long a value to follow
+  ]) {
+    assert.strictEqual(decision(run(cmd, shell)), 'ask', cmd);
+  }
+  assert(silent(run("find . \\( -name '*.log' -o -name '*.tmp' \\) -print")));
+  assert(silent(run('(rm a.txt) && ls -rf')));
+});
+
 test('findCommits resolves the directory of a commit however it is written', () => {
   const cwd = path.resolve('/work');
   const home = path.join(os.homedir(), 'repo');
@@ -237,6 +256,18 @@ test('findCommits resolves the directory of a commit however it is written', () 
     ['bash -c "cd a && git commit -m x"', path.join(cwd, 'a')],
     ['OUT="$(cd a && git commit -m x 2>&1)"', path.join(cwd, 'a')],
     ['S=~/repo; cd "$S/b" && git commit -m x', path.join(home, 'b')],
+    ['S=~/repo; T="$S/b"; cd "$T" && git commit -m x', path.join(home, 'b')],
+    ['$r = "$HOME\\repo"; Set-Location $r; git commit -m x', home],
+    ['$r="$HOME\\repo"; cd "$r\\b"; git commit -m x', path.join(home, 'b')],
+    ['$r = Get-Repo "x"; cd $r; git commit -m x', null],
+    // the value of a ( ) is one word of the command around it
+    ['cd ("$HOME/repo"); git commit -m x', home],
+    ['$r = $HOME + "/repo"; cd ($r + "/b"); git commit -m x', path.join(home, 'b')],
+    ['Set-Location (Join-Path $HOME repo); git commit -m x', home],
+    ['$r=Join-Path -Path $HOME -ChildPath "repo"; cd (Join-Path $r b); git commit -m x', path.join(home, 'b')],
+    ['git -C (Join-Path $HOME repo) commit -m x', home],
+    ['cd (Get-Root); git commit -m x', null],
+    ['$r = "a"; $r = Get-Root; cd $r; git commit -m x', null],
     ['cd "$R" && git commit -m x', null],
     ['cd "$R" && cd b && git commit -m x', null],
     ['cd "$R" && git -C ~/repo commit -m x', home],
@@ -264,6 +295,14 @@ test('findCommits lists what the command stages before the commit', () => {
   assert.deepStrictEqual(staged('git commit --amend -m a'), [[[], false]]);
   assert.deepStrictEqual(staged('git commit -m x -- a.js'), [[[['', '--', 'a.js']], false]]);
   assert.deepStrictEqual(staged('git commit -m x; git add b'), [[[], false]]);
+  // {a,b} stands for two words; other braces group commands
+  assert.deepStrictEqual(staged('git add {a,b}.js "$D"/x{1,2} "{c,d}" && git commit -m x'),
+    [[[['', 'a.js', 'b.js', '$D/x1', '$D/x2', '{c,d}']], false]]);
+  assert.deepStrictEqual(staged('git add 1 {a,2} > log 2>&1 && git commit -m x'), [[[['', '1', 'a', '2']], false]]);
+  assert.deepStrictEqual(staged('git add (Get-Files) b; git commit -m (Get-Content m) -a'), [[[['', '$( )', 'b']], true]]);
+  assert.deepStrictEqual(staged('git add src/\\(app\\)/x.ts b.ts && git commit -m x'), [[[['', 'src/(app)/x.ts', 'b.ts']], false]]);
+  assert.deepStrictEqual(staged('{ git add b; git commit -m x; }'), [[[['', 'b']], false]]);
+  assert.deepStrictEqual(staged('if($x){git add b,c; git commit -m x}'), [[[['', 'b,c']], false]]);
 });
 
 test('other commands are not touched', () => {

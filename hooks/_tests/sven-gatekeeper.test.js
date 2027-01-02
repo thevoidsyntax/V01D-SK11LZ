@@ -26,7 +26,7 @@ function run(input, env = {}) {
   return { status: r.status, out: r.stdout, json };
 }
 
-const bash = (command, session_id = 's1') => ({ session_id, tool_name: 'Bash', tool_input: { command } });
+const bash = (command, session_id = 's1') => ({ session_id, tool_name: 'Bash', cwd: '/repo', tool_input: { command } });
 const write = (file_path, content = 'x', session_id = 's1') => ({ session_id, tool_name: 'Write', tool_input: { file_path, content } });
 const decision = (r) => r.json?.hookSpecificOutput?.permissionDecision ?? null;
 const silent = (r) => r.status === 0 && r.out.trim() === '';
@@ -139,19 +139,40 @@ test('the approval token file asks: the model must not sign off its own deny', (
 
 const reasonOf = (r) => r.json?.hookSpecificOutput?.permissionDecisionReason ?? '';
 
-test('a shell command that touches the approval token asks', () => {
-  for (const [tool, cmd] of [
-    ['PowerShell', 'Set-Content $HOME/.claude/hooks/.sven-approved.json x'],
-    ['Bash', 'echo x > ~/.claude/hooks/.sven-approved.json'],
-    ['Bash', 'cp t.json ~/.claude/hooks/.sven-approved.json'],
-    ['Bash', 'cp t.json ~/.claude/hooks/.SVEN-APPROVED.json'],
+const shell = (command, { tool = 'Bash', cwd = '/repo' } = {}) => run({ session_id: 's1', tool_name: tool, cwd, tool_input: { command } });
+
+// A change to a file that the gates rest on: blocked, with the forms that the user does see, and with
+// nothing for Sven to approve.
+function assertBlocked(r, cmd, reason = /^This command (?:writes to|moves|removes|names|writes from inline code and names) \S+, and it /) {
+  assert.strictEqual(decision(r), 'deny', cmd);
+  assert.match(reasonOf(r), reason, cmd);
+  assert.match(reasonOf(r), /Edit or Write tool, or a Bash call with nothing but `cp <files> ~\/\.claude\/hooks\/` or `rm -rf <files>`/, cmd);
+  assert.doesNotMatch(reasonOf(r), /ActionHash|\/sven/, cmd);
+}
+
+test('a shell command that touches the approval token is denied, and one that reads it passes', () => {
+  for (const [cmd, tool] of [
+    ['Set-Content $HOME/.claude/hooks/.sven-approved.json x', 'PowerShell'],
+    ["'{}' | Out-File -FilePath $HOME\\.claude\\hooks\\.sven-approved.json -Encoding ascii", 'PowerShell'],
+    ['echo x > ~/.claude/hooks/.sven-approved.json'],
+    ['cp t.json ~/.claude/hooks/.sven-approved.json && echo ok'],
+    ['cp t.json ~/.claude/hooks/.SVEN-APPROVED.json && echo ok'],
+    ['touch ~/.claude/hooks/.sven-approved.json'],
+    ['T=~/.claude/hooks/.sven-approved.json; python sign.py "$T"'],
+    [`node -e "fs.writeFileSync(path.join(os.homedir(), '.claude', 'hooks', '.sven-approved.json'), 'x')"`],
+    ['npm publish && echo x > ~/.claude/hooks/.sven-approved.json'],
   ]) {
-    const r = run({ session_id: 's1', tool_name: tool, tool_input: { command: cmd } });
-    assert.strictEqual(decision(r), 'ask', cmd);
-    assert.match(reasonOf(r), /approval token/i, cmd);
+    assertBlocked(shell(cmd, { tool }), cmd, /approval token, and the owner signs off, not the model/);
   }
-  const both = run(bash('npm publish && echo x > ~/.claude/hooks/.sven-approved.json'));
-  assert.strictEqual(decision(both), 'deny', 'an irreversible command still denies');
+  for (const [cmd, tool] of [
+    ['ls ~/.claude/hooks/.sven-approved.json 2>/dev/null || echo "no .sven-approved.json"'],
+    ['T="$HOME/.claude/hooks/.sven-approved.json"; cat "$T"'],
+    ['Test-Path $HOME\\.claude\\hooks\\.sven-approved.json', 'PowerShell'],
+    ["cat >> specs/SVEN.md <<'EOF'\nNext: write `~/.claude/hooks/.sven-approved.json` with the hash.\nEOF"],
+    ['gh pr create --title "Ask about .sven-approved.json" --body x'],
+  ]) {
+    assert(silent(shell(cmd, { tool })), cmd);
+  }
 });
 
 test('the live hooks under .claude/hooks ask', () => {
@@ -212,21 +233,126 @@ test('SQL is denied only when it is run as SQL', () => {
   assert(silent(ps), 'PowerShell here-string');
 });
 
-test('a shell command that writes to a live hook or a skill file asks', () => {
+test('a shell command that writes to a skill file asks', () => {
   for (const cmd of [
-    'cp t.js ~/.claude/hooks/sven-gatekeeper.js',
-    'cp t.js "$HOME/.claude/hooks/destructive-guard.js"',
     'cp t.js /c/Users/VoidSyntax/.claude/skills/hexa/SKILL.md',
-    'echo x > ~/.claude/hooks/sven-gatekeeper.js',
     'echo x >> ~/.claude/skills/agents/SKILL.md',
-    'tee ~/.claude/hooks/sven-gatekeeper.js',
-    'mv a.js ~/.claude/hooks/sven-gatekeeper.js',
-    'Set-Content $HOME/.claude/hooks/sven-gatekeeper.js x',
     'Out-File $HOME/.claude/skills/hexa/SKILL.md x',
   ]) {
-    const r = run({ session_id: 's1', tool_name: 'Bash', tool_input: { command: cmd } });
+    const r = run(bash(cmd));
     assert.strictEqual(decision(r), 'ask', cmd);
-    assert.match(reasonOf(r), /^This command writes to \S+, and it is a (live hook|skill file)/, cmd);
+    assert.match(reasonOf(r), /^This command writes to \S+, and it is a skill file/, cmd);
+  }
+});
+
+// Claude Code 2.1.358 drops the "ask" of a hook for a command that plainly writes into .claude/ when
+// permissions are bypassed, so a question would let it through. A "deny" always holds.
+test('a shell command that changes a hook, the settings or the Telegram channel is denied', () => {
+  const claude = path.join(os.homedir(), '.claude');
+  for (const [cmd, opts] of [
+    ['cp t.js "$HOME/.claude/hooks/destructive-guard.js"'],
+    ['echo x > ~/.claude/hooks/sven-gatekeeper.js'],
+    ['tee ~/.claude/hooks/sven-gatekeeper.js'],
+    ['mv a.js ~/.claude/hooks/sven-gatekeeper.js'],
+    ['Set-Content $HOME/.claude/hooks/sven-gatekeeper.js x', { tool: 'PowerShell' }],
+    ['echo {} > ~/.claude/settings.local.json'],
+    ['cp access.json ~/.claude/channels/telegram/access.json'],
+    ['echo {} > /repo/.claude/settings.json'],
+    // the path is resolved as the command resolves it
+    ['cp skills/hooks/x.js hooks/', { cwd: claude }],
+    ['cd ~/.claude && cp skills/hooks/x.js hooks/x.js', { cwd: '/repo' }],
+    ['cp x.js ../hooks/', { cwd: path.join(claude, 'skills') }],
+    ['H="$HOME/.claude"; D="$H/hooks"; cp x.js "$D/"'],
+    ['$d = "$HOME\\.claude\\hooks"; Copy-Item x.js "$d\\x.js"', { tool: 'PowerShell' }],
+    ['$f="$HOME\\.claude\\settings.json"; "{}" | Set-Content $f', { tool: 'PowerShell' }],
+    ['Copy-Item -Destination $HOME\\.claude\\hooks -Path x.js', { tool: 'PowerShell' }],
+    ["Set-Content -Path (Join-Path $HOME '.claude\\hooks\\x.js') -Value 'x'", { tool: 'PowerShell' }],
+    ["$p = Join-Path $HOME '.claude\\settings.json'\n'{}' | Set-Content $p", { tool: 'PowerShell' }],
+    ['$d=Join-Path -Path $HOME -ChildPath .claude; Copy-Item x.js (Join-Path $d hooks)', { tool: 'PowerShell' }],
+    ['"{}" | Out-File (Join-Path (Join-Path $HOME .claude) settings.json)', { tool: 'PowerShell' }],
+    ['$p = $env:USERPROFILE + "\\.claude\\settings.json"; "{}" > $p', { tool: 'PowerShell' }],
+    // what stands in ( ) does not end the command
+    ['Set-Content -Value (Get-Content x.json -Raw) -Path $HOME\\.claude\\settings.json', { tool: 'PowerShell' }],
+    ['mv $(mktemp) ~/.claude/settings.json'],
+    ['cp $(ls *.js | head -1) ~/.claude/hooks/x.js'],
+    ['cp backup/settings.json ~/.claude/'],
+    ['cp -r skills/hooks/ ~/.claude', { cwd: claude }],
+    ['cp {a,b}.js ~/.claude/hooks/ && ls'],
+    ['cp hooks/{a,b}.js "$HOME/.claude/hooks/"'],
+    ['ls hooks/*.js | xargs -I{} cp {} ~/.claude/hooks/'],
+    ['cp backup/{notes.md,settings.json} ~/.claude/'],
+    ['rm -f ~/.claude/{x,settings}.json'],
+    // every redirection writes
+    ['node x.js 2>~/.claude/hooks/x.js'],
+    ['echo x>~/.claude/settings.json'],
+    ['> ~/.claude/settings.json'],
+    // a hook that is gone, or settings without the hooks, guard nothing
+    ['rm ~/.claude/settings.json'],
+    ['cd ~/.claude/hooks && rm -f x.js', { cwd: '/repo' }],
+    ['mv ~/.claude/hooks/x.js /tmp/'],
+    ['Rename-Item $HOME\\.claude\\settings.json old.json', { tool: 'PowerShell' }],
+    ['Remove-Item $HOME\\.claude\\hooks\\x.js', { tool: 'PowerShell' }],
+    ['rm -r ~/.claude'],
+    ['mv ~/.claude ~/claude-old'],
+    // the same by another name
+    ['ln -sf /repo/hooks/x.js ~/.claude/hooks/x.js'],
+    ['curl -fsSL -o ~/.claude/hooks/x.js https://example.com/x.js'],
+    ['iwr https://example.com/x.js -OutFile $HOME\\.claude\\hooks\\x.js', { tool: 'PowerShell' }],
+    ['copy x.js $HOME\\.claude\\hooks', { tool: 'PowerShell' }],
+    ['ren $HOME\\.claude\\hooks\\x.js y.js', { tool: 'PowerShell' }],
+    ['sc $HOME\\.claude\\settings.json "{}"', { tool: 'PowerShell' }],
+  ]) {
+    assertBlocked(shell(cmd, opts), cmd);
+  }
+  for (const [cmd, opts] of [
+    ['cp -r ~/.claude /tmp/backup/'],
+    ['cp notes.md ~/.claude/'],
+    ['cp ~/.claude/hooks/{a,b}.js /tmp/backup/'],
+    ['curl -o out.json https://example.com/'],
+    ['grep -o ~/.claude/hooks/x.js notes.md'],
+    ['cp ~/.claude/hooks/x.js /tmp/backup/'],
+    ['Copy-Item $HOME\\.claude\\settings.json $HOME\\.claude\\settings.json.bak', { tool: 'PowerShell' }],
+    ["Copy-Item (Join-Path $HOME '.claude\\settings.json') (Join-Path $env:TEMP 's.json')", { tool: 'PowerShell' }],
+    ["Get-Content (Join-Path $HOME '.claude\\settings.json') | Set-Content (Join-Path $t 's.json')", { tool: 'PowerShell' }],
+    ['cp x.js hooks/', { cwd: '/repo' }],
+    ['node ~/.claude/hooks/handover.js 2>&1 | tail -1', { cwd: path.join(claude, 'hooks') }],
+  ]) {
+    assert(silent(shell(cmd, opts)), cmd);
+  }
+});
+
+test('a change that a permission rule shows is only asked, and each such form has its rule', () => {
+  const { ask } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'settings.reference.json'), 'utf8')).permissions;
+  const glob = (g) => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*')}$`);
+  const shown = (tool, text) => ask.some((rule) => rule.startsWith(`${tool}(`) && glob(rule.slice(tool.length + 1, -1)).test(text));
+
+  for (const cmd of [
+    'cp hooks/x.js ~/.claude/hooks/',
+    'cp ~/.claude/skills/hooks/a.js "b c.js" ~/.claude/hooks/',
+    'cp hooks/*.js ~/.claude/hooks/',
+    'cp "C:\\a b\\x.js" hooks/{y,z}.js ~/.claude/hooks/',
+    'cp old.js ~/.claude/hooks/x.js',
+    'rm -rf ~/.claude/hooks/x.js ~/.claude/hooks/y.js',
+  ]) {
+    const r = run(bash(cmd));
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.doesNotMatch(reasonOf(r), /sven/i, cmd);
+    assert(shown('Bash', cmd), `no rule in settings.reference.json shows: ${cmd}`);
+  }
+  for (const file of ['hooks/x.js', 'hooks/.sven-approved.json', 'settings.json', 'settings.local.json', 'channels/telegram/access.json']) {
+    assert(shown('Edit', `//c/Users/x/.claude/${file}`), `no rule in settings.reference.json shows an Edit of ${file}`);
+  }
+  for (const [cmd, tool] of [
+    ['cp x.js ~/.claude/hooks/ && ls'],
+    ['ls; cp x.js ~/.claude/hooks/'],
+    ['cp "$S/x.js" ~/.claude/hooks/'],
+    ['cp x.js ~/.claude/hooks/../settings.json'],
+    ['cp x.json ~/.claude/settings.json # ~/.claude/hooks/'],   // a rule does not read the comment
+    ['cp x.js ~/.claude/hooks/\n'],
+    ['cp x.js ~/.claude/hooks/', 'PowerShell'],
+    ['rm -rf ~/.claude/hooks/x.js; ls'],
+  ]) {
+    assertBlocked(shell(cmd, { tool }), cmd);
   }
 });
 
@@ -266,9 +392,24 @@ test('reading a hook file, and writing elsewhere, pass silently', () => {
   }
 });
 
-const shell = (command, { tool = 'Bash', cwd } = {}) => run({ session_id: 's1', tool_name: tool, cwd, tool_input: { command } });
+test('code in a command that writes to a critical file asks', () => {
+  for (const [cmd, tool] of [
+    ["python - <<'EOF'\np = '~/.codex/AGENTS.md'\nopen(p, 'w', encoding='utf-8').write('x')\nEOF"],
+    ["uv run python - <<'EOF'\nfrom pathlib import Path\nPath('CLAUDE.md').write_text('x')\nEOF"],
+    ["python - CLAUDE.md <<'EOF'\nimport sys\nopen(sys.argv[1], 'w').write('x')\nEOF"],
+    ["cat > fix.py <<'EOF'\nopen('src/db/migrations/0001.sql', 'w').write('x')\nEOF\npython fix.py"],
+    ["@'\nopen('infra/Dockerfile','w').write('x')\n'@ | python -", 'PowerShell'],
+    [`sed -i.bak -e 's/a/b/' README.md CLAUDE.md`],
+    [`perl -pi -e 's/a/b/' .env`],
+  ]) {
+    const r = shell(cmd, { tool });
+    assert.strictEqual(decision(r), 'ask', cmd);
+    assert.match(reasonOf(r), /^This command writes from inline code and names \S+, and it /, cmd);
+  }
+});
 
-test('code in a command that writes to a guarded file asks', () => {
+test('code in a command that changes a hook or the settings is denied, also when it builds the path', () => {
+  const py = (code) => `python - <<'EOF'\n${code}\nEOF`;
   for (const [cmd, tool] of [
     [`python -c "open('C:/Users/x/.claude/settings.json','w').write('x')"`],
     [`python -c "open('C:/Users/x/.claude/hooks/x.js', mode='a').write('x')"`],
@@ -276,19 +417,27 @@ test('code in a command that writes to a guarded file asks', () => {
     [`node -e "require('fs').writeFileSync(require('os').homedir()+'/.claude/hooks/x.js','x')"`],
     [`node -e "fs.writeFileSync(\\"C:/Users/x/.claude/hooks/x.js\\",\\"x\\")"`],
     [`node -e 'fs.copyFileSync("a.js", "/c/Users/x/.claude/hooks/x.js")'`],
-    ["python - <<'EOF'\np = '~/.codex/AGENTS.md'\nopen(p, 'w', encoding='utf-8').write('x')\nEOF"],
-    ["uv run python - <<'EOF'\nfrom pathlib import Path\nPath('CLAUDE.md').write_text('x')\nEOF"],
-    ["cat > fix.py <<'EOF'\nopen('src/db/migrations/0001.sql', 'w').write('x')\nEOF\npython fix.py"],
-    ["@'\nopen('infra/Dockerfile','w').write('x')\n'@ | python -", 'PowerShell'],
     ["[IO.File]::WriteAllText(\"$HOME\\.claude\\hooks\\x.js\", 'x')", 'PowerShell'],
     ["[IO.File]::Copy('a.js', 'C:\\Users\\x\\.claude\\hooks\\x.js', $true)", 'PowerShell'],
+    ["$d = \"$HOME\\.claude\\hooks\"\n[IO.File]::WriteAllText(\"$d\\x.js\", 'x')", 'PowerShell'],
+    [`powershell -Command "[IO.File]::WriteAllText('C:/Users/x/.claude/hooks/x.js', 'x')"`],
     [`sed -i 's/a/b/' ~/.claude/hooks/x.js`],
-    [`sed -i.bak -e 's/a/b/' README.md CLAUDE.md`],
-    [`perl -pi -e 's/a/b/' .env`],
+    // from pieces
+    [`node -e 'fs.writeFileSync(path.join(os.homedir(), ".claude", "hooks", "x.js"), "x")'`],
+    ['node -e \'fs.writeFileSync(`${os.homedir()}/.claude/hooks/x.js`, "x")\''],
+    [`node -e "require('fs').writeFileSync(require('path').join(require('os').homedir(), '.claude', 'hooks', 'x.js'), 'x')"`],
+    [`node -e "const p = require('path'); fs.writeFileSync(p.resolve(os.homedir(), '.claude', 'settings.json'), '{}')"`],
+    ["[IO.File]::WriteAllText([IO.Path]::Combine($HOME, '.claude', 'settings.json'), '{}')", 'PowerShell'],
+    ["$d = Join-Path $HOME .claude; $p = Join-Path $d settings.json; [IO.File]::WriteAllText($p, '{}')", 'PowerShell'],
+    ["$d = Join-Path $HOME .claude; [IO.File]::WriteAllText((Join-Path $d settings.json), '{}')", 'PowerShell'],
+    [py("Path.home().joinpath('.claude', 'settings.json').write_text('x')")],
+    [py("(Path.home() / '.claude' / 'hooks' / 'x.js').write_text('x')")],
+    [py("H = os.path.expanduser('~/.claude')\nopen(os.path.join(H, 'hooks', 'x.js'), 'w').write('x')")],
+    [py("H = Path.home() / '.claude'\n(H / 'settings.json').write_text('x')")],
+    [py("H = os.path.join(HOME, '.claude', 'hooks')\nfor f in ['a.js']:\n    open(f'{H}/{f}', 'w').write('x')")],
+    [py("shutil.rmtree(os.path.expanduser('~/.claude/hooks'))")],
   ]) {
-    const r = shell(cmd, { tool });
-    assert.strictEqual(decision(r), 'ask', cmd);
-    assert.match(reasonOf(r), /^This command writes from inline code and names \S+, and it /, cmd);
+    assertBlocked(shell(cmd, { tool }), cmd, /^This command writes from inline code and names \S+, and it /);
   }
 });
 
@@ -332,6 +481,39 @@ test('code that reads, writes elsewhere, or mentions a guarded file in prose pas
   }
 });
 
+// Every file in the skills folder is critical, so a name that is read against the wrong folder asks.
+test('in the skills folder, code asks only about a path that it may write', () => {
+  const cwd = path.join(os.homedir(), '.claude', 'skills');
+  const out = (code) => `cat > /tmp/x.js <<'EOF'\n${code}\nfs.writeFileSync('/tmp/out.json', s);\nEOF`;
+  for (const cmd of [
+    // a piece of a path elsewhere
+    out("const s = f(path.join(os.homedir(), '.claude', 'specs', 'RESUME.md'));"),
+    out("const s = f(path.join(path.dirname(a), 'x.js'), `${dir}/y.js`, dir + '/z.js');"),
+    "python - <<'EOF'\np = os.path.join(os.path.expanduser('~'), '.codex', 'config.toml')\nopen(p, 'w').write('x')\nEOF",
+    "python - <<'EOF'\n(Path(tmp) / 'a' / 'x.js').write_text('x')\nEOF",
+    `node -e "const p = require('path').join(os.tmpdir(), 'x.js'); fs.writeFileSync(p, 'x')"`,
+    "Set-Content (Join-Path $env:TEMP 'x.js') 'x'",
+    // only read, or no path at all
+    out("const s = fs.readFileSync('hooks/x.js', 'utf8') + require('./y.js');"),
+    out("const s = names.filter((n) => n.endsWith('.jsonl'));"),
+    out("const s = JSON.stringify({ ask: ['Edit(//**/.claude/hooks/**)'] });"),
+    "python - <<'EOF'\ns = open('hooks/x.js', encoding='utf-8').read()\nopen('/tmp/x', 'w').write(s)\nEOF",
+    // an argument of another command, and prose
+    `node -e "fs.writeFileSync('/tmp/x', 'y')"; git add "hooks/x.js"`,
+    `grep -rn "writeFileSync('hooks/x.js'" hooks/`,
+    "cat >> /tmp/notes.md <<'EOF'\n`rmSync` is used in `hooks/x.js`.\nEOF",
+  ]) {
+    assert(silent(shell(cmd, { cwd })), `${cmd}\n${reasonOf(shell(cmd, { cwd }))}`);
+  }
+  for (const cmd of [
+    out("const file = 'hooks/x.js'; const s = f(file);"),
+    "python - <<'EOF'\nfor f in ['hooks/x.js', 'README.md']:\n    open(f, 'w').write('x')\nEOF",
+    "python - <<'EOF'\np = 'hooks/x.js'.replace('x', 'y')\nopen(p, 'w').write('x')\nEOF",
+  ]) {
+    assert.strictEqual(decision(shell(cmd, { cwd })), 'ask', cmd);
+  }
+});
+
 test('the rest of a heredoc line is read as code', () => {
   for (const cmd of [
     "git commit -F - <<'EOF' && git push --force\nmsg\nEOF",
@@ -346,14 +528,12 @@ test('the rest of a heredoc line is read as code', () => {
     "tee <<'EOF' ~/.claude/hooks/x.js\nx\nEOF",
     'tee <<<x ~/.claude/hooks/x.js',
   ]) {
-    const r = run(bash(cmd));
-    assert.strictEqual(decision(r), 'ask', cmd);
-    assert.match(reasonOf(r), /^This command writes to \S+, and it is a live hook/, cmd);
+    assertBlocked(run(bash(cmd)), cmd, /^This command writes to \S+, and it is a live hook/);
   }
   assert(silent(run(bash("cat << 'EOF' > notes.md\ngit push --force\nEOF"))), 'the body is prose');
 });
 
-test('a quoted write target asks like an unquoted one', () => {
+test('a quoted write target counts like an unquoted one', () => {
   for (const [cmd, tool] of [
     ['cat > "$HOME/.claude/settings.json" <<EOF\n{}\nEOF'],
     ["echo x >> 'C:/Users/x/.claude/hooks/x.js'"],
@@ -363,9 +543,7 @@ test('a quoted write target asks like an unquoted one', () => {
     ['Set-Content "$HOME\\.claude\\settings.json" x', 'PowerShell'],
     ['Copy-Item a.js "C:\\Users\\x\\.claude\\hooks\\x.js"', 'PowerShell'],
   ]) {
-    const r = shell(cmd, { tool });
-    assert.strictEqual(decision(r), 'ask', cmd);
-    assert.match(reasonOf(r), /^This command writes to \S+, and it /, cmd);
+    assertBlocked(shell(cmd, { tool }), cmd, /^This command writes to \S+, and it /);
   }
   for (const cmd of [
     'echo x > "/tmp/out.txt"',
@@ -385,9 +563,7 @@ test('a write is seen after a keyword or a quoted value, in a substitution, and 
     'cp a.js "$HOME"/.claude/hooks/x.js',
     'echo x > ~/.claude/"settings.json"',
   ]) {
-    const r = run(bash(cmd));
-    assert.strictEqual(decision(r), 'ask', cmd);
-    assert.match(reasonOf(r), /^This command writes to \S+, and it /, cmd);
+    assertBlocked(run(bash(cmd)), cmd, /^This command writes to \S+, and it /);
   }
   assert.strictEqual(decision(run(bash('if true; then npm publish; fi'))), 'deny');
   for (const cmd of [

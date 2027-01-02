@@ -67,11 +67,15 @@ for f in $(cd ~/skills-main/hooks && ls *.js | sed "s/\.js$//"); do
 done
 # untuk tiap yang BEDA (bukan cuma BARU): diff -u ~/.claude/hooks/$f.js ~/skills-main/hooks/$f.js dulu,
 # dan kalau salinan aktif punya perubahan unik, bawa itu ke repo sebelum ditimpa.
+```
 
-for f in $(cd ~/skills-main/hooks && ls *.js | sed "s/\.js$//"); do
-  cp ~/skills-main/hooks/$f.js ~/.claude/hooks/
-done
+Salin sebagai perintah sendiri. Bentuk ini yang ditanyakan `permissions.ask`; bentuk lain ditolak `sven-gatekeeper.js`:
 
+```bash
+cp ~/skills-main/hooks/*.js ~/.claude/hooks/
+```
+
+```bash
 cd ~/skills-main/hooks/_tests && node --test *.test.js   # harus `fail 0`
 cd - >/dev/null
 

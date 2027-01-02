@@ -62,8 +62,11 @@ function readQuoted(code, start, depth = 0) {
 
 // PowerShell here-string: @' or @" at the end of a line, closed by '@ or "@ at the start of one.
 const HERE_STRING = /@(['"])[ \t]*\r?\n([^]*?)\n\1@/y;
-// ${NAME}, ${#NAME} and the like. The braces belong to the word and group no commands.
-const BRACED_NAME = /\$\{[^{}'"\s]*\}/y;
+// ${NAME}, ${#NAME} and the like, {a,b}, {1..3} and {}. These braces belong to the word and group no
+// commands.
+const WORD_BRACES = /\$\{[^{}'"\s]*\}|\{[^{}'"\s;&|()<>]*\}/y;
+// PowerShell: $out=git push runs git, like $out = git push. The name and the sign are words of their own.
+const ASSIGNMENT = /((?:\[[\w.]+\])?\$[\w:.]+)[ \t]*(\+?=)(?!=)/y;
 const matchAt = (re, code, i) => { re.lastIndex = i; return re.exec(code); };
 
 // One word, with bare text and quoted parts side by side, as in X="a b" or "$HOME"/x. When it has
@@ -74,7 +77,7 @@ function readArgument(code, start, depth) {
   let bare = '';
   let hasQuotes = false;
   let i = start;
-  while (i < code.length && isWordChar(code[i])) {
+  while (i < code.length && (isWordChar(code[i]) || matchAt(WORD_BRACES, code, i))) {
     const c = code[i];
     const here = c === '@' && matchAt(HERE_STRING, code, i);
     if (here) {
@@ -87,12 +90,12 @@ function readArgument(code, start, depth) {
       substitutions.push(...quoted.substitutions);
       hasQuotes = true;
       i = quoted.next;
-    } else if (c === '\\' && /['"]/.test(code[i + 1] ?? '')) {   // \" is a character, not a quote
+    } else if (c === '\\' && /['"()]/.test(code[i + 1] ?? '')) {   // \" and \( are characters of the word
       text += code[i + 1];
       i += 2;
     } else {
-      const name = c === '$' && matchAt(BRACED_NAME, code, i);
-      const width = name ? name[0].length : c === '\\' && code[i + 1] === '\\' ? 2 : 1;
+      const braces = matchAt(WORD_BRACES, code, i);
+      const width = braces ? braces[0].length : c === '\\' && code[i + 1] === '\\' ? 2 : 1;
       text += code.slice(i, i + width);
       bare += code.slice(i, i + width);
       i += width;
@@ -183,7 +186,7 @@ function readTokens(code, start = 0, depth = 0) {
       continue;
     }
 
-    if (SEPARATORS.has(c) || REDIRECTIONS.has(c) || STRUCTURAL.has(c)) {
+    if ((SEPARATORS.has(c) || REDIRECTIONS.has(c) || STRUCTURAL.has(c)) && !matchAt(WORD_BRACES, code, i)) {
       if (c === '(') open++;
       if (c === ')' && --open < 0 && depth) return { toks, end: i };
       toks.push({ t: c, sep: true, quoted: false, at: i });
@@ -195,6 +198,13 @@ function readTokens(code, start = 0, depth = 0) {
       const { text, next } = readQuoted(code, i);
       toks.push({ t: text, sep: false, quoted: true, raw: code.slice(i, next) });
       i = next;
+      continue;
+    }
+
+    const set = (toks[toks.length - 1]?.sep ?? true) && matchAt(ASSIGNMENT, code, i);
+    if (set) {
+      for (const t of set.slice(1)) toks.push({ t, sep: false, quoted: false, at: i });
+      i += set[0].length;
       continue;
     }
 
@@ -316,8 +326,8 @@ function nestedCode(toks) {
 }
 
 // The arguments of the command at `index`. A redirection does not end it: `git push 2>&1 --force`
-// still forces. What only the shell can work out, as in `{+,}main` or `(Get-Branch)`, is left as
-// an opening bracket, which no list of accepted arguments holds.
+// still forces. What only the shell can work out, as in `(Get-Branch)`, is left as an opening
+// bracket, which no list of accepted arguments holds.
 function argsAfter(toks, index) {
   const args = [];
   for (let i = index + 1; i < toks.length; i++) {
